@@ -1,0 +1,24 @@
+[files]
+extend-exclude = [
+  "target/",
+  "**/node_modules/",
+  "crates/mirror-bible/tests/fixtures/",
+  "crates/mirror-render/tests/golden/",
+  "assets/fonts/",
+  "*.svg",
+]
+
+[default.extend-words]
+# Book abbreviations people type.
+jdg = "jdg"
+ot = "ot"
+nt = "nt"
+thes = "thes"
+thess = "thess"
+
+[default]
+extend-ignore-re = [
+  # The NDI SDK's function names, and plurals like PNGs that split oddly.
+  "NDIlib\\w*",
+  "PNGs",
+]

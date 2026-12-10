@@ -1,0 +1,68 @@
+# The slow checks: a long simulation, mutation testing of the core, and the
+# tests that send frames through the real NDI runtime.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: 20,000 simulated services
+        run: cargo nextest run --package mirror-core --test simulation --locked
+        env:
+          MIRROR_SIM_SEEDS: "20000"
+
+  mutants:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - run: cargo xtask mutants
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants
+          path: mutants.out
+
+  ndi:
+    name: NDI end to end
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Slint's system libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev avahi-daemon
+      - name: NDI runtime
+        run: |
+          curl -fsSL -o ndi.tar.gz https://downloads.ndi.tv/SDK/NDI_SDK_Linux/Install_NDI_SDK_v6_Linux.tar.gz
+          tar -xzf ndi.tar.gz
+          yes | PAGER=cat sh ./Install_NDI_SDK_v6_Linux.sh > /dev/null
+          lib=$(dirname "$(find "$PWD" -path '*x86_64-linux-gnu*' -name 'libndi.so.6' | head -n 1)")
+          echo "NDI_RUNTIME_DIR_V6=$lib" >> "$GITHUB_ENV"
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest run --package mirror-ndi --package mirror --locked
+        env:
+          MIRROR_REQUIRE_NDI: "1"

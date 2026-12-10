@@ -1,0 +1,29 @@
+[package]
+name = "mirror"
+description = "Bible verses for church services, sent to OBS over NDI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mirror-bible.workspace = true
+mirror-core.workspace = true
+mirror-ndi.workspace = true
+mirror-render.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+slint.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

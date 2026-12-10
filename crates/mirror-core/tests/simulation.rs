@@ -1,0 +1,220 @@
+//! Deterministic simulation of a service: random operator input, lookups
+//! that finish late, out of order or never, and crashes that restart from
+//! the saved snapshot. Each seed replays exactly, so a failure prints the
+//! seed to rerun with `MIRROR_SIM_SEED=<seed>`.
+//!
+//! Invariants, checked after every step:
+//! - every published snapshot has a higher revision than the last, across restarts
+//! - a restart comes back showing exactly the last published snapshot
+//! - black is only lifted by toggling black
+//! - a lookup reply for anything but the latest request changes nothing
+//! - a verse on screen is a real verse from the Bible
+
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "a test fails by panicking"
+)]
+
+mod support;
+
+use mirror_core::book::Book;
+use mirror_core::engine::{Engine, Input, Output};
+use mirror_core::live::{Background, Live, Look, ReferenceLine, Rgb, Screen};
+use mirror_core::navigator::{ChapterWanted, LookupError, RequestId};
+use rand::{RngExt, SeedableRng};
+use rand_chacha::ChaCha8Rng;
+
+const QUERIES: &[&str] = &[
+    "jn 3 1", "jn 3 4", "gen 1", "gen 2 2", "ex 1 2", "rev 22 2", "jn 9", "nope",
+];
+const STEPS_PER_SEED: usize = 400;
+
+struct Lookup {
+    request: RequestId,
+    version: String,
+    book: Book,
+    chapter: ChapterWanted,
+}
+
+struct Service {
+    engine: Engine,
+    pending: Vec<Lookup>,
+    /// What the shell saved: the last published snapshot, as JSON.
+    saved: Option<String>,
+    latest_request: RequestId,
+}
+
+impl Service {
+    fn start(saved: Option<String>) -> Self {
+        let live = saved
+            .as_deref()
+            .map_or_else(Live::default, |json| serde_json::from_str(json).unwrap());
+        Self {
+            engine: Engine::new(live, "KJV".to_owned()),
+            pending: Vec::new(),
+            saved,
+            latest_request: RequestId(0),
+        }
+    }
+
+    fn apply(&mut self, input: Input) -> Vec<Output> {
+        let engine = std::mem::replace(
+            &mut self.engine,
+            Engine::new(Live::default(), String::new()),
+        );
+        let (engine, outputs) = engine.step(input);
+        self.engine = engine;
+        for output in &outputs {
+            match output {
+                Output::Lookup {
+                    request,
+                    version,
+                    book,
+                    chapter,
+                } => {
+                    self.latest_request = *request;
+                    self.pending.push(Lookup {
+                        request: *request,
+                        version: version.clone(),
+                        book: *book,
+                        chapter: *chapter,
+                    });
+                }
+                Output::Publish(live) => self.saved = Some(serde_json::to_string(live).unwrap()),
+            }
+        }
+        outputs
+    }
+}
+
+fn operator_input(rng: &mut ChaCha8Rng) -> Input {
+    match rng.random_range(0..9) {
+        0 | 1 => Input::Search(QUERIES[rng.random_range(0..QUERIES.len())].to_owned()),
+        2 | 3 => Input::Next,
+        4 => Input::Previous,
+        5 => Input::Select(rng.random_range(0..5)),
+        6 => Input::Clear,
+        7 => Input::ToggleBlack,
+        _ => {
+            if rng.random_bool(0.5) {
+                Input::UseVersion(["KJV", "WEB"][rng.random_range(0..2)].to_owned())
+            } else {
+                Input::Restyle(Look {
+                    reference: ReferenceLine::Hidden,
+                    background: Background::Solid {
+                        colour: Rgb(rng.random(), 0, 0),
+                    },
+                    ..Look::default()
+                })
+            }
+        }
+    }
+}
+
+fn run(seed: u64) {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    let mut service = Service::start(None);
+    let mut last_revision = service.engine.live().revision;
+
+    for step in 0..STEPS_PER_SEED {
+        let context = format!("seed {seed}, step {step}");
+        let before = service.engine.live().clone();
+        let roll = rng.random_range(0..100);
+
+        let outputs = if roll < 3 {
+            // Crash: the process dies, lookups in flight are lost.
+            service = Service::start(service.saved.clone());
+            let expected = service
+                .saved
+                .as_deref()
+                .map_or_else(Live::default, |json| serde_json::from_str(json).unwrap());
+            assert_eq!(
+                service.engine.live(),
+                &expected,
+                "{context}: restart lost the screen"
+            );
+            continue;
+        } else if roll < 45 && !service.pending.is_empty() {
+            // A lookup finishes, in any order; a few fail or vanish.
+            let Lookup {
+                request,
+                version,
+                book,
+                chapter,
+            } = service
+                .pending
+                .remove(rng.random_range(0..service.pending.len()));
+            if rng.random_bool(0.1) {
+                continue;
+            }
+            let result = if rng.random_bool(0.1) {
+                Err(LookupError::Unreadable("disk".to_owned()))
+            } else {
+                support::lookup(&version, book, chapter)
+            };
+            let stale = request != service.latest_request;
+            let outputs = service.apply(Input::Found { request, result });
+            if stale {
+                assert!(
+                    outputs.is_empty(),
+                    "{context}: a stale reply changed something"
+                );
+            }
+            outputs
+        } else {
+            let input = operator_input(&mut rng);
+            let toggles_black = input == Input::ToggleBlack;
+            let outputs = service.apply(input);
+            if matches!(before.screen, Screen::Black { .. }) && !toggles_black {
+                assert!(
+                    matches!(service.engine.live().screen, Screen::Black { .. }),
+                    "{context}: black was lifted without toggling it"
+                );
+            }
+            outputs
+        };
+
+        for output in outputs {
+            if let Output::Publish(live) = output {
+                assert!(
+                    live.revision > last_revision,
+                    "{context}: revision went backwards"
+                );
+                last_revision = live.revision;
+                assert_eq!(
+                    &live,
+                    service.engine.live(),
+                    "{context}: published something else"
+                );
+            }
+        }
+        if let Screen::Showing { slide } = &service.engine.live().screen {
+            let version = slide.text.split(' ').next().unwrap_or_default();
+            assert!(
+                ["KJV", "WEB"].contains(&version),
+                "{context}: not a verse: {}",
+                slide.text
+            );
+            assert!(
+                slide.label.ends_with(version),
+                "{context}: label and text disagree"
+            );
+        }
+    }
+}
+
+#[test]
+fn services_survive_anything() {
+    if let Ok(seed) = std::env::var("MIRROR_SIM_SEED") {
+        run(seed.parse().expect("MIRROR_SIM_SEED is a number"));
+        return;
+    }
+    let seeds = std::env::var("MIRROR_SIM_SEEDS")
+        .map_or(200, |n| n.parse().expect("MIRROR_SIM_SEEDS is a number"));
+    for seed in 0..seeds {
+        run(seed);
+    }
+}

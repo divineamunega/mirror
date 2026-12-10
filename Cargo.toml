@@ -1,0 +1,114 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/mirror-core",
+  "crates/mirror-bible",
+  "crates/mirror-render",
+  "crates/mirror-ndi",
+  "crates/mirror",
+  "xtask",
+]
+default-members = [
+  "crates/mirror-core",
+  "crates/mirror-bible",
+  "crates/mirror-render",
+  "crates/mirror-ndi",
+  "crates/mirror",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+mirror-bible = { path = "crates/mirror-bible" }
+mirror-core = { path = "crates/mirror-core" }
+mirror-ndi = { path = "crates/mirror-ndi" }
+mirror-render = { path = "crates/mirror-render" }
+
+cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash"] }
+libloading = "0.9.1"
+png = "0.18.1"
+proptest = "1.12.0"
+rand = { version = "0.10.5", default-features = false }
+rand_chacha = "0.10.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+# The software renderer is enough for the control window; OpenGL (femtovg)
+# and the system tray are left out to keep builds small.
+slint = { version = "1.19.1", default-features = false, features = [
+  "std",
+  "compat-1-2",
+  "backend-winit",
+  "renderer-software",
+  "accessibility",
+] }
+slint-build = "1.19.1"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+# Too noisy for the value: docs stay for what isn't obvious from the types.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+# A live service must not die on a bug: no panicking shortcuts outside tests.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+exit = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+mem_forget = "deny"
+# Every state is named: no catch-all arms, no bool flags standing in for states.
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+struct_excessive_bools = "deny"
+fn_params_excessive_bools = "deny"
+# Exceptions are written down.
+allow_attributes_without_reason = "deny"
+# The one unsafe crate explains every block.
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+# Errors are handled or propagated, never dropped quietly.
+let_underscore_must_use = "deny"
+let_underscore_untyped = "deny"
+string_slice = "deny"
+float_cmp_const = "deny"
+lossy_float_literal = "deny"
+rc_mutex = "deny"
+same_name_method = "deny"
+self_named_module_files = "deny"
+unnecessary_self_imports = "deny"
+verbose_file_reads = "deny"
+
+[profile.dev.package."*"]
+# Dependencies (font shaping, sqlite, rasterising) optimised so tests stay fast.
+opt-level = 2
+
+[profile.release]
+overflow-checks = true
+panic = "unwind"
+lto = "thin"
+codegen-units = 4

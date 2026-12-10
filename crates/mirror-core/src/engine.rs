@@ -1,0 +1,117 @@
+//! The operator's side of Mirror as one pure value: the navigator feeds the
+//! live screen. The shell turns operator input and lookup replies into
+//! [`Input`]s and carries out the [`Output`]s.
+
+use crate::live::{Command, Live, LiveEffect, Look};
+use crate::navigator::{
+    Chapter, ChapterWanted, LookupError, NavEffect, NavEvent, Navigator, RequestId,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Input {
+    Search(String),
+    UseVersion(String),
+    Next,
+    Previous,
+    Select(usize),
+    Clear,
+    ToggleBlack,
+    Restyle(Look),
+    Found {
+        request: RequestId,
+        result: Result<Chapter, LookupError>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Output {
+    /// Read a chapter and reply with [`Input::Found`].
+    Lookup {
+        request: RequestId,
+        version: String,
+        book: crate::book::Book,
+        chapter: ChapterWanted,
+    },
+    /// Save this snapshot and send it to every output.
+    Publish(Live),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Engine {
+    navigator: Navigator,
+    live: Live,
+}
+
+impl Engine {
+    /// Starts from a saved live snapshot (or the default), so a restart comes
+    /// back showing what was live.
+    #[must_use]
+    pub fn new(live: Live, version: String) -> Self {
+        Self {
+            navigator: Navigator::new(version),
+            live,
+        }
+    }
+
+    #[must_use]
+    pub fn live(&self) -> &Live {
+        &self.live
+    }
+
+    #[must_use]
+    pub fn navigator(&self) -> &Navigator {
+        &self.navigator
+    }
+
+    #[must_use = "the next state replaces this one"]
+    pub fn step(self, input: Input) -> (Self, Vec<Output>) {
+        let Self { navigator, live } = self;
+        let mut outputs = Vec::new();
+        let nav_event = match input {
+            Input::Search(query) => NavEvent::Search(query),
+            Input::UseVersion(version) => NavEvent::UseVersion(version),
+            Input::Next => NavEvent::Next,
+            Input::Previous => NavEvent::Previous,
+            Input::Select(index) => NavEvent::Select(index),
+            Input::Found { request, result } => NavEvent::Found { request, result },
+            Input::Clear => return Self::command(navigator, live, Command::Clear),
+            Input::ToggleBlack => return Self::command(navigator, live, Command::ToggleBlack),
+            Input::Restyle(look) => return Self::command(navigator, live, Command::Restyle(look)),
+        };
+        let (navigator, nav_effects) = navigator.step(nav_event);
+        let mut live = live;
+        for effect in nav_effects {
+            match effect {
+                NavEffect::Lookup {
+                    request,
+                    version,
+                    book,
+                    chapter,
+                } => outputs.push(Output::Lookup {
+                    request,
+                    version,
+                    book,
+                    chapter,
+                }),
+                NavEffect::Present(slide) => {
+                    let (next, published) = live.step(Command::Show(slide));
+                    live = next;
+                    outputs.extend(
+                        published.map(|LiveEffect::Publish(snapshot)| Output::Publish(snapshot)),
+                    );
+                }
+            }
+        }
+        (Self { navigator, live }, outputs)
+    }
+
+    fn command(navigator: Navigator, live: Live, command: Command) -> (Self, Vec<Output>) {
+        let (live, published) = live.step(command);
+        let outputs = published
+            .map(|LiveEffect::Publish(snapshot)| Output::Publish(snapshot))
+            .into_iter()
+            .collect();
+        (Self { navigator, live }, outputs)
+    }
+}

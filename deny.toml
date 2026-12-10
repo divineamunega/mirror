@@ -1,0 +1,43 @@
+# cargo deny check: licences, advisories, bans and sources for every dependency.
+
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+  # Slint, under its royalty-free licence for desktop apps (see docs/adr/0006).
+  "LicenseRef-Slint-Royalty-free-2.0",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+  { name = "mockall", reason = "tests drive real behaviour through pure state machines, not mocks" },
+  { name = "openssl-sys", reason = "nothing in Mirror talks to the network" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
