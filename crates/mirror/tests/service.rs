@@ -112,7 +112,7 @@ fn a_restart_comes_back_showing_what_was_live() {
     assert_eq!(restarted.engine().navigator().version(), "KJV");
 }
 
-/// A `live.json` from before "follows the screen" was renamed from `display`.
+/// A `live.json` from before "follows the monitor" was renamed from `display`.
 const SAVED_AS_DISPLAY: &str = r#"{
   "live": {
     "revision": 7,
@@ -130,7 +130,7 @@ const SAVED_AS_DISPLAY: &str = r#"{
 }"#;
 
 #[test]
-fn an_upgrade_keeps_the_size_that_followed_the_screen() {
+fn an_upgrade_keeps_the_size_that_followed_the_monitor() {
     let folder = tempfile::tempdir().unwrap();
     let state = folder.path().join("live.json");
     std::fs::write(&state, SAVED_AS_DISPLAY).unwrap();
@@ -143,7 +143,7 @@ fn an_upgrade_keeps_the_size_that_followed_the_screen() {
 
     assert_eq!(
         shell.engine().live().size,
-        OutputSize::Screen {
+        OutputSize::Monitor {
             size: FrameSize::new(Size {
                 width: 1366,
                 height: 768
@@ -175,7 +175,7 @@ fn obs_receives_the_verse_the_operator_finds() {
             },
         },
         Live {
-            size: mirror_core::output_size::OutputSize::Chosen {
+            size: OutputSize::Chosen {
                 size: FrameSize::new(SIZE).unwrap(),
             },
             ..Live::default()

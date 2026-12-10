@@ -97,16 +97,16 @@ stateDiagram-v2
 
 ## Output size
 
-Follows the primary screen until the operator picks a size, which always wins.
+Follows the primary monitor until the operator picks a size, which always wins.
 
 ```mermaid
 stateDiagram-v2
-    standard --> screen: screen found
-    standard --> screen: match screen
+    standard --> monitor: monitor found
+    standard --> monitor: match monitor
     standard --> chosen: choose
-    screen --> screen: screen found
-    screen --> screen: match screen
-    screen --> chosen: choose
+    monitor --> monitor: monitor found
+    monitor --> monitor: match monitor
+    monitor --> chosen: choose
     chosen --> chosen: choose
-    chosen --> screen: match screen
+    chosen --> monitor: match monitor
 ```
