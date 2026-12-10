@@ -1,7 +1,7 @@
 //! Mirror: Bible verses for church services, sent to OBS over NDI.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -153,22 +153,31 @@ fn data_folder() -> PathBuf {
     .unwrap_or_else(|| PathBuf::from("mirror-data"))
 }
 
+/// The public-domain Bibles shipped with Mirror: in `bibles/` next to the
+/// executable, or in the repository when running a development build.
+fn bundled_bibles() -> Vec<PathBuf> {
+    let beside_executable = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|folder| folder.join("bibles")));
+    let in_repository =
+        cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bibles"));
+    beside_executable
+        .into_iter()
+        .chain(in_repository)
+        .filter(|folder| folder.is_dir())
+        .collect()
+}
+
 fn run(args: &Args) -> Result<(), String> {
     if let Err(error) = std::fs::create_dir_all(&args.bibles) {
         tracing::warn!(folder = %args.bibles.display(), %error, "can't create the Bibles folder");
     }
-    let library = match Library::open(&args.bibles) {
-        Ok((library, skipped)) => {
-            for file in skipped {
-                tracing::warn!(path = %file.path.display(), reason = %file.reason, "skipped a Bible");
-            }
-            library
-        }
-        Err(error) => {
-            tracing::warn!(%error, "no Bibles");
-            Library::default()
-        }
-    };
+    let mut folders = vec![args.bibles.clone()];
+    folders.extend(bundled_bibles());
+    let (library, skipped) = Library::open_all(&folders);
+    for file in skipped {
+        tracing::warn!(path = %file.path.display(), reason = %file.reason, "skipped a Bible");
+    }
     let store = Store::new(args.state.clone());
     let window = AppWindow::new().map_err(|error| format!("can't open the window: {error}"))?;
 

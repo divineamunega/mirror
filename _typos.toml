@@ -3,6 +3,7 @@ extend-exclude = [
   "target/",
   "**/node_modules/",
   "crates/mirror-bible/tests/fixtures/",
+  "bibles/*.sqlite",
   "crates/mirror-render/tests/golden/",
   "assets/fonts/",
   "*.svg",

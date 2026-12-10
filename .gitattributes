@@ -3,3 +3,4 @@
 *.png binary
 *.sqlite binary
 docs/state-machines.md linguist-generated
+*.sqlite binary

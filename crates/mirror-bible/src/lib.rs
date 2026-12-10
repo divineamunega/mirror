@@ -2,8 +2,9 @@
 //! and `metadata`): the files OpenLP ships, and the ones converted from
 //! BibleShow.
 //!
-//! A library is a folder of `<VERSION>.sqlite` files. A file that can't be
-//! read is reported and skipped, so one bad file never takes the others down.
+//! A library is one or more folders of `<VERSION>.sqlite` files. A file that
+//! can't be read is reported and skipped, so one bad file never takes the
+//! others down.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -81,6 +82,39 @@ impl Library {
         Ok((Self { bibles }, skipped))
     }
 
+    /// Opens the Bibles in each folder. When two folders hold the same
+    /// version, the earlier folder's wins, so a church's own files can
+    /// replace the bundled ones. A folder that can't be read is skipped.
+    #[must_use]
+    pub fn open_all(folders: &[PathBuf]) -> (Self, Vec<Skipped>) {
+        let mut library = Self::default();
+        let mut skipped = Vec::new();
+        for folder in folders {
+            match Self::open(folder) {
+                Ok((found, mut problems)) => {
+                    skipped.append(&mut problems);
+                    for bible in found.bibles {
+                        if library
+                            .bibles
+                            .iter()
+                            .all(|kept| kept.version != bible.version)
+                        {
+                            library.bibles.push(bible);
+                        }
+                    }
+                }
+                Err(error) => skipped.push(Skipped {
+                    path: folder.clone(),
+                    reason: error.to_string(),
+                }),
+            }
+        }
+        library.bibles.sort_by(|a, b| {
+            (a.version != PREFERRED, &a.version).cmp(&(b.version != PREFERRED, &b.version))
+        });
+        (library, skipped)
+    }
+
     /// Version names, the preferred one first.
     #[must_use]
     pub fn versions(&self) -> Vec<&str> {
@@ -154,7 +188,9 @@ fn read_chapter(
     let unreadable = |e: rusqlite::Error| LookupError::Unreadable(e.to_string());
     let book_id: Option<i64> = connection
         .query_row(
-            "SELECT id FROM book WHERE book_reference_id = ?1",
+            // Some files also file an Apocrypha book under a canonical number
+            // (1 Esdras as Ezra); the canonical book is always the first.
+            "SELECT id FROM book WHERE book_reference_id = ?1 ORDER BY id LIMIT 1",
             [book.number()],
             |row| row.get(0),
         )

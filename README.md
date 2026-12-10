@@ -10,7 +10,8 @@ sends each verse to OBS as an NDI source, crossfaded, at 1080p.
 
 1. Install [NDI Tools](https://ndi.video/tools/) (for the NDI runtime) and the
    [DistroAV](https://github.com/DistroAV/DistroAV) plugin for OBS.
-2. Put OpenLP Bible files (`.sqlite`) in Mirror's Bibles folder:
+2. Mirror comes with the KJV, ASV and WEB. For other versions your church is
+   licensed to use, put OpenLP Bible files (`.sqlite`) in Mirror's Bibles folder:
    `%APPDATA%\Mirror\bibles` on Windows, `~/.local/share/mirror/bibles` on Linux.
 3. `cargo run --release`, then add an NDI Source in OBS and pick "Mirror".
 

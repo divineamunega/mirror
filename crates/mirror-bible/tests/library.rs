@@ -126,3 +126,44 @@ fn an_unknown_version_falls_back_to_the_first() {
         .unwrap();
     assert_eq!(chapter.verses().len(), 2);
 }
+
+#[test]
+fn bundled_bibles_are_whole_and_a_church_can_replace_them() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bibles");
+    let (included, problems) = Library::open(&folder).unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(included.versions(), ["KJV", "ASV", "WEB"]);
+    for version in included.versions() {
+        for book in Book::all() {
+            for wanted in [ChapterWanted::Number(1), ChapterWanted::Last] {
+                let chapter = included.lookup(version, book, wanted);
+                assert!(chapter.is_ok(), "{version} {book} {wanted:?}: {chapter:?}");
+            }
+        }
+        // OpenLP's KJV also files 1 Esdras under Ezra's number.
+        let ezra = included
+            .lookup(
+                version,
+                Book::from_number(15).unwrap(),
+                ChapterWanted::Number(1),
+            )
+            .unwrap();
+        assert!(
+            ezra.verses()[0]
+                .text
+                .starts_with("Now in the first year of Cyrus"),
+            "{version}: {:?}",
+            ezra.verses()[0]
+        );
+    }
+
+    let own = tempfile::tempdir().unwrap();
+    write_bible(own.path(), "KJV", include_str!("fixtures/kjv-sample.sql"));
+    let (library, skipped) = Library::open_all(&[own.path().to_owned(), folder]);
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(library.versions(), ["KJV", "ASV", "WEB"]);
+    let john_3 = library
+        .lookup("KJV", john(), ChapterWanted::Number(3))
+        .unwrap();
+    assert_eq!(john_3.verses().len(), 2, "the church's own KJV is used");
+}
