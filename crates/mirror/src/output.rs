@@ -1,5 +1,5 @@
-//! The NDI output: a thread that draws every snapshot and keeps sending
-//! frames to OBS. A failure is retried forever, and a crash in the thread
+//! The NDI output: a thread that sends the frames [`crate::pace`] makes to
+//! OBS. A failure is retried forever, and a crash in the thread
 //! restarts it, so the output only stays down when NDI isn't installed.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -8,13 +8,14 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use mirror_core::fade::{Fade, FadeEffect, FadeEvent, Progress};
 use mirror_core::layout::Size;
 use mirror_core::link::{Link, LinkEffect, LinkEvent, retry_delay};
 use mirror_core::live::Live;
 use mirror_core::machine::Millis;
 use mirror_ndi::{Ndi, Sender};
 use mirror_render::{BadSize, Frame, Renderer};
+
+use crate::pace::{Pace, Paced};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -94,7 +95,7 @@ pub struct Output {
 impl Output {
     /// Starts sending `live`. Fails only for a frame size that can't be drawn.
     pub fn spawn(config: Config, live: Live, reports: Reports) -> Result<Self, SpawnError> {
-        let first = Renderer::new().render(&live, live.size.frame().size())?;
+        let first = Renderer::new().render(&live, frame_size(&live))?;
         let (inbox, messages) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("ndi output".to_owned())
@@ -186,36 +187,21 @@ struct Run<'a> {
     /// The pixels the window has for the preview.
     preview: Size,
     clock: Instant,
-    renderer: Renderer,
+    pace: Pace,
     link: Link,
-    fade: Fade,
     sender: Option<Sender>,
-    /// The fade goes from `from` to `to`; `shown` is the frame last sent.
-    from: Frame,
-    to: Frame,
-    shown: Frame,
-    last_progress: Option<Progress>,
     health: Option<Health>,
 }
 
 impl<'a> Run<'a> {
     fn new(config: &'a Config, live: &Live, fallback: &Frame, reports: &mut Reports) -> Self {
-        let mut renderer = Renderer::new();
-        let frame = draw(&mut renderer, live, fallback);
-        let clock = Instant::now();
-        let (fade, _first) = Fade::new(Millis(0));
         let mut run = Self {
             config,
             preview: config.preview,
-            clock,
-            renderer,
+            clock: Instant::now(),
+            pace: Pace::new(live, frame_size(live), fallback),
             link: Link::default(),
-            fade,
             sender: None,
-            from: frame.clone(),
-            to: frame.clone(),
-            shown: frame,
-            last_progress: None,
             health: None,
         };
         run.report_health(reports);
@@ -236,14 +222,13 @@ impl<'a> Run<'a> {
         let (link, LinkEffect::Start) = Link::begin();
         self.link = link;
         self.start(ndi);
-        let (fade, FadeEffect::SendFrame(progress)) = Fade::new(self.now());
-        self.fade = fade;
-        self.send(progress, reports);
+        let first = self.pace.start(self.now());
+        self.send(first, reports);
         loop {
             let wake = self
                 .link
                 .wake_at()
-                .map_or(self.fade.wake_at(), |link| link.min(self.fade.wake_at()));
+                .map_or(self.pace.wake_at(), |link| link.min(self.pace.wake_at()));
             let wait = Duration::from_millis(wake.since(self.now()));
             match messages.recv_timeout(wait) {
                 Ok(Message::Show(next)) => {
@@ -251,20 +236,15 @@ impl<'a> Run<'a> {
                         continue;
                     }
                     *live = next;
-                    self.from = self.shown.clone();
-                    // A new size takes effect with this frame: the fade
-                    // can't blend sizes, so it cuts straight to it.
-                    self.to = draw(&mut self.renderer, live, &self.to);
-                    let (fade, effect) = self.fade.step(FadeEvent::Changed(self.now()));
-                    self.fade = fade;
-                    if let Some(FadeEffect::SendFrame(progress)) = effect {
-                        self.send(progress, reports);
+                    let now = self.now();
+                    if let Some(paced) = self.pace.show(live, frame_size(live), now) {
+                        self.send(paced, reports);
                     }
                 }
                 Ok(Message::Preview(pixels)) => {
                     if pixels != self.preview {
                         self.preview = pixels;
-                        self.report_preview(&self.shown, reports);
+                        self.report_preview(reports);
                     }
                 }
                 Ok(Message::Retry) => self.link_step(LinkEvent::Retry, ndi),
@@ -272,10 +252,8 @@ impl<'a> Run<'a> {
                 Err(RecvTimeoutError::Timeout) => {
                     let now = self.now();
                     self.link_step(LinkEvent::Tick(now), ndi);
-                    let (fade, effect) = self.fade.step(FadeEvent::Tick(now));
-                    self.fade = fade;
-                    if let Some(FadeEffect::SendFrame(progress)) = effect {
-                        self.send(progress, reports);
+                    if let Some(paced) = self.pace.tick(now) {
+                        self.send(paced, reports);
                     }
                 }
             }
@@ -328,9 +306,9 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// Performs [`FadeEffect::SendFrame`].
-    fn send(&mut self, progress: Progress, reports: &mut Reports) {
-        let frame = self.from.blend(&self.to, progress);
+    /// Sends the frame the pace just made.
+    fn send(&mut self, paced: Paced, reports: &mut Reports) {
+        let frame = self.pace.shown();
         if let Some(sender) = self.sender.as_mut()
             && let Err(error) = sender.send(&frame.bgra(), frame.size())
         {
@@ -343,18 +321,16 @@ impl<'a> Run<'a> {
             });
             self.link = link;
         }
-        // A steady repeat is the same frame again; the window already has it.
-        let repeat = progress == Progress::DONE && self.last_progress == Some(Progress::DONE);
-        if !repeat {
-            self.report_preview(&frame, reports);
+        // A repeat is the same frame again; the window already has it.
+        if paced == Paced::New {
+            self.report_preview(reports);
         }
-        self.last_progress = Some(progress);
-        self.shown = frame;
     }
 
-    /// Shrinks `frame` once, straight to the preview's pixels, so the window
-    /// draws it 1:1.
-    fn report_preview(&self, frame: &Frame, reports: &mut Reports) {
+    /// Shrinks the frame last sent once, straight to the preview's pixels, so
+    /// the window draws it 1:1.
+    fn report_preview(&self, reports: &mut Reports) {
+        let frame = self.pace.shown();
         let fitted = frame.size().fitted_into(self.preview);
         if fitted.width == 0 || fitted.height == 0 {
             return; // The window hasn't laid the preview out yet.
@@ -375,7 +351,7 @@ impl<'a> Run<'a> {
             Link::Starting { .. } => Health::Starting,
             Link::Running => Health::Sending {
                 receivers: self.sender.as_ref().map_or(0, Sender::connections),
-                size: self.to.size(),
+                size: self.pace.size(),
             },
             Link::Backoff {
                 attempt, reason, ..
@@ -394,13 +370,7 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Draws `live` at its size, keeping `previous` if it somehow can't (say, too
-/// little memory for a large frame).
-fn draw(renderer: &mut Renderer, live: &Live, previous: &Frame) -> Frame {
-    renderer
-        .render(live, live.size.frame().size())
-        .unwrap_or_else(|error| {
-            tracing::error!(%error, "can't draw the snapshot; keeping the last frame");
-            previous.clone()
-        })
+/// NDI frames are the output size, whatever the screen.
+fn frame_size(live: &Live) -> Size {
+    live.size.frame().size()
 }

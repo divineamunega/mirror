@@ -10,7 +10,7 @@
 //! - a lookup reply for anything but the latest request changes nothing
 //! - a verse on screen is a real verse from the Bible
 //! - changing the output size never changes what's on screen or how it looks
-//! - a size the operator chose is never replaced by the display's
+//! - a size the operator chose is never replaced by the screen's
 
 #![allow(
     clippy::expect_used,
@@ -104,9 +104,9 @@ fn operator_input(rng: &mut ChaCha8Rng) -> Input {
         8 => {
             let size = FrameSize::PRESETS[rng.random_range(0..FrameSize::PRESETS.len())];
             Input::Resize(match rng.random_range(0..3) {
-                0 => SizeEvent::DisplayFound(size),
+                0 => SizeEvent::ScreenFound(size),
                 1 => SizeEvent::Choose(size),
-                _ => SizeEvent::MatchDisplay(size),
+                _ => SizeEvent::MatchScreen(size),
             })
         }
         _ => {
@@ -139,10 +139,10 @@ fn check_operator_step(context: &str, before: &Live, input: &Input, after: &Live
             (&before.screen, &before.look),
             "{context}: resizing changed the screen"
         );
-        if let (OutputSize::Chosen { .. }, SizeEvent::DisplayFound(_)) = (before.size, event) {
+        if let (OutputSize::Chosen { .. }, SizeEvent::ScreenFound(_)) = (before.size, event) {
             assert_eq!(
                 after.size, before.size,
-                "{context}: the display replaced a chosen size"
+                "{context}: the screen replaced a chosen size"
             );
         }
     }

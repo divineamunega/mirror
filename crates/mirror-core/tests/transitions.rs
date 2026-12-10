@@ -229,11 +229,11 @@ fn output_size() {
         (OutputSize::default(), ()),
         |_, ()| {
             vec![
-                SizeEvent::DisplayFound(size(1366, 768)),
-                SizeEvent::DisplayFound(size(1920, 1080)),
+                SizeEvent::ScreenFound(size(1366, 768)),
+                SizeEvent::ScreenFound(size(1920, 1080)),
                 SizeEvent::Choose(size(1280, 720)),
                 SizeEvent::Choose(size(2560, 1440)),
-                SizeEvent::MatchDisplay(size(1366, 768)),
+                SizeEvent::MatchScreen(size(1366, 768)),
             ]
         },
         |output, event| (output.step(event), (), 0),

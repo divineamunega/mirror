@@ -44,9 +44,9 @@ Mirror's strip should now say **Sending to OBS** with 1 receiver.
 Text is sharpest when OBS shows Mirror's frames at their real size, with no
 scaling.
 
-1. Mirror sends frames the size of your display, which is also the size OBS
+1. Mirror sends frames the size of your screen, which is also the size OBS
    gives its canvas unless someone changed it. The **Output size** row in
-   Mirror's window shows the size in use and why: "matches your display" or
+   Mirror's window shows the size in use and why: "matches your screen" or
    "set by you".
 2. In OBS, open **Settings → Video** and check **Base (Canvas) Resolution**.
    - If it matches Mirror's output size, you're done.
