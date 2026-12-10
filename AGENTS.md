@@ -2,7 +2,9 @@
 
 Bible verses for church services, drawn in Rust and sent to OBS as an NDI
 source. Read `PRODUCT.md` before touching the window, and `docs/adr/` before
-changing how things fit together.
+changing how things fit together. `docs/glossary.md` defines the domain words
+(live, slide, look, black); use them in code and in the window. Volunteers'
+guides live in `docs/user/`; update them when the window or setup changes.
 
 ## Layout
 

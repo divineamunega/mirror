@@ -1,0 +1,75 @@
+# Set up OBS with Mirror
+
+Mirror sends verses to OBS as an NDI source. This takes about five minutes,
+once per computer.
+
+## 1. Install the pieces
+
+| Install | Why |
+| --- | --- |
+| [Mirror](https://github.com/divineamunega/mirror/releases/latest) | draws the verses |
+| [NDI Tools](https://ndi.video/tools/) | the NDI runtime Mirror and OBS talk through |
+| [DistroAV](https://github.com/DistroAV/DistroAV/releases) | the OBS plugin that receives NDI |
+
+On Linux, DistroAV's packages pull in the NDI runtime, and NDI finds
+sources through Avahi: check `systemctl is-active avahi-daemon` says
+`active`.
+
+Restart OBS after installing DistroAV.
+
+## 2. Start Mirror
+
+Open Mirror and look at the strip across the top of the window:
+
+| Mirror says | Means |
+| --- | --- |
+| **Sending, but OBS isn't receiving** | Mirror is ready. Carry on with step 3. |
+| **NDI isn't available** | The NDI runtime isn't installed. Install NDI Tools, then press Retry. |
+| **NDI output stopped. Retrying…** | Something interrupted NDI; Mirror keeps retrying on its own. |
+
+## 3. Add Mirror to a scene
+
+1. In OBS, pick (or make) the scene for verses.
+2. Under **Sources**, press **+** and choose **NDI Source**. Name it "Mirror".
+3. In **Source name**, pick the one ending in **(Mirror)**, for example
+   `CHURCH-PC (Mirror)`. The part before is the computer's name.
+4. Set **Bandwidth** to **Highest**. Lower settings send a small, blurry
+   preview stream.
+5. Press OK. Right-click the source → **Transform** → **Fit to screen**.
+
+Mirror's strip should now say **Sending to OBS** with 1 receiver.
+
+## 4. Make the text sharp
+
+Text is sharpest when OBS shows Mirror's frames at their real size, with no
+scaling.
+
+1. Mirror sends 1920×1080 unless started with `--size`.
+2. In OBS, open **Settings → Video** and check **Base (Canvas) Resolution**.
+   - If it's **1920x1080**, you're done.
+   - If it's something else (laptops often use 1366x768), either change it to
+     1920x1080 — other scenes may need their images moved — or start Mirror
+     with the canvas size, for example `mirror --size 1366x768`.
+3. Judge sharpness in a full-size view: right-click the preview →
+   **Fullscreen Projector**. The small preview inside OBS is always scaled
+   down and looks soft.
+
+## When something's wrong
+
+**Mirror isn't in the Source name list.**
+Check Mirror's strip first; if it says NDI isn't available, install NDI
+Tools. Otherwise close and reopen the NDI source's properties, or restart OBS.
+On Linux, make sure Avahi is running (step 1). Two copies of Mirror on one
+network need different names: start the second with `--name`.
+
+**The verse shows in Mirror but OBS is black or frozen.**
+Mirror's strip tells you if OBS is receiving. If it says it is, the source is
+probably hidden or below another source in the scene.
+
+**The text is blurry.**
+See step 4. Bandwidth must be Highest, and the canvas should match Mirror's
+size.
+
+**After a crash or restart.**
+Mirror comes back showing what was live, and OBS reconnects to it on its own.
+You don't need to touch OBS.
