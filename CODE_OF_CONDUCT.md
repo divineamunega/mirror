@@ -9,8 +9,9 @@ anywhere else the project meets.
 
 ## Reporting
 
-If someone's behaviour worries you, contact the maintainer privately via
-[GitHub](https://github.com/divineamunega) rather than replying in public.
+If someone's behaviour worries you, contact the maintainer privately rather
+than replying in public: email [divineamunega@gmail.com](mailto:divineamunega@gmail.com)
+or send a direct message to [divv_dev on X](https://x.com/divv_dev).
 Reports are kept confidential. The maintainer may remove comments, lock
 threads, or ban people who break this code, following the Contributor
 Covenant's enforcement guidelines.
