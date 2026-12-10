@@ -1,11 +1,29 @@
 # Every check on every push and pull request, on Linux, Windows and macOS.
-# No path filters: a skipped job is a check that didn't run.
+# A change that only touches writing (Markdown, ADRs, licences, issue forms)
+# runs nothing. If main ever gets required checks, swap the path filters for a
+# job that reports success, or such pull requests will wait forever.
 name: CI
 
 on:
   push:
     branches: [main]
+    paths:
+      - "**"
+      # Writing that no build or test reads. Anything else still runs.
+      - "!**.md"
+      - "!docs/**"
+      - "!LICENSE-*"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/dependabot.yml"
   pull_request:
+    paths:
+      - "**"
+      # Writing that no build or test reads. Anything else still runs.
+      - "!**.md"
+      - "!docs/**"
+      - "!LICENSE-*"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/dependabot.yml"
   workflow_dispatch:
 
 concurrency:

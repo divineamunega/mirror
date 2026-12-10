@@ -9,14 +9,24 @@
 # setup. Each platform attaches its files as soon as they're built, so a slow
 # runner (macOS queues are often long) never holds up the others.
 #
-# Every merge to main also builds (without releasing). That keeps main's
-# release-build cache warm, and a tag build can only reuse caches from main.
+# A merge to main that changes code also builds (without releasing). That
+# keeps main's release-build cache warm, and a tag build can only reuse caches
+# from main. A merge that only touches writing builds nothing. Tags always build:
+# GitHub ignores path filters for tag pushes.
 name: Release
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths:
+      - "**"
+      # Writing that no build or test reads. Anything else still runs.
+      - "!**.md"
+      - "!docs/**"
+      - "!LICENSE-*"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/dependabot.yml"
   workflow_dispatch:
 
 concurrency:
