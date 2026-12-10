@@ -15,8 +15,6 @@ on:
       - "!LICENSE-*"
       - "!.github/ISSUE_TEMPLATE/**"
       - "!.github/dependabot.yml"
-      # Generated from the code, and checked against it.
-      - "docs/state-machines.md"
   pull_request:
     paths:
       - "**"
@@ -26,8 +24,6 @@ on:
       - "!LICENSE-*"
       - "!.github/ISSUE_TEMPLATE/**"
       - "!.github/dependabot.yml"
-      # Generated from the code, and checked against it.
-      - "docs/state-machines.md"
   workflow_dispatch:
 
 concurrency:
