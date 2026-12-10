@@ -1,12 +1,16 @@
-# Builds Mirror for Linux, Windows and macOS and publishes a GitHub Release.
+# Builds Mirror's installers and publishes them as a GitHub Release.
 # Push a version tag to cut one: git tag v0.1.0 && git push --tags
 #
-# Each platform attaches its download as soon as it's built, so a slow
+# - Linux: an AppImage (any distro) and a .deb (Ubuntu, Debian)
+# - Windows: a setup .exe (per-user, no admin needed)
+# - macOS: a .dmg with Mirror.app
+#
+# Every installer carries the public-domain Bibles, so Mirror works with no
+# setup. Each platform attaches its files as soon as they're built, so a slow
 # runner (macOS queues are often long) never holds up the others.
 #
 # Every merge to main also builds (without releasing). That keeps main's
-# release-build cache warm, and a tag build can only reuse caches from main,
-# so releasing takes minutes instead of a cold compile.
+# release-build cache warm, and a tag build can only reuse caches from main.
 name: Release
 
 on:
@@ -31,10 +35,16 @@ jobs:
         include:
           - name: linux-x86_64
             os: ubuntu-24.04
+            formats: deb,appimage
+            files: "*.AppImage *.deb"
           - name: windows-x86_64
             os: windows-2022
+            formats: nsis
+            files: "*-setup.exe"
           - name: macos-arm64
             os: macos-latest
+            formats: dmg
+            files: "*.dmg"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
@@ -42,33 +52,49 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - if: runner.os == 'Linux'
-        name: Slint's system libraries
-        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev
+        name: System libraries (Slint, and FUSE for building the AppImage)
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libfuse2t64
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           # Only main saves: tags restore from it but can't share their own.
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager
       - run: cargo build --release --package mirror --locked
+      - if: runner.os == 'Linux'
+        name: AppImage launcher that everyone can run
+        run: |
+          # cargo-packager downloads AppRun as mode 0764, which appimagetool now
+          # rejects. It reuses a cached copy, so put one there with 0755.
+          tools="$HOME/.cache/.cargo-packager/AppImage"
+          mkdir -p "$tools"
+          curl -fsSL -o "$tools/AppRun-x86_64" \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          chmod 755 "$tools/AppRun-x86_64"
       - name: Package
         shell: bash
+        # An absolute out-dir: cargo-packager runs from the crate's folder.
+        run: cargo packager --release --packages mirror --formats ${{ matrix.formats }} --out-dir "$GITHUB_WORKSPACE/dist"
+      - name: Collect the installers
+        shell: bash
         run: |
-          name="mirror-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
-          mkdir -p "dist/$name"
-          cp README.md assets/fonts/OpenSans-LICENSE.txt "dist/$name/"
-          cp -R bibles "dist/$name/bibles"
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp target/release/mirror.exe "dist/$name/"
-            (cd dist && 7z a -bd "$name.zip" "$name" > /dev/null)
-          else
-            cp target/release/mirror "dist/$name/"
-            tar -C dist -czf "dist/$name.tar.gz" "$name"
-          fi
-          rm -r "dist/$name"
+          mkdir -p upload
+          cd dist
+          for file in ${{ matrix.files }}; do
+            cp "$file" ../upload/
+            if command -v sha256sum > /dev/null; then
+              sha256sum "$file" > "../upload/$file.sha256"
+            else
+              shasum -a 256 "$file" > "../upload/$file.sha256"
+            fi
+          done
+          ls -la ../upload
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: dist/*
+          path: upload/*
           if-no-files-found: error
           retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 7 }}
       - name: Attach to the release
@@ -82,4 +108,4 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --title "Mirror $GITHUB_REF_NAME" --generate-notes ||
             gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null
-          gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" upload/* --repo "$GITHUB_REPOSITORY" --clobber

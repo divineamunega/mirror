@@ -4,6 +4,7 @@ description = "Bible verses for church services, sent to OBS over NDI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
@@ -27,3 +28,24 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+# Gives the Windows executable its icon (and so the installer's shortcuts).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1.34"
+
+# Installers, built by `cargo packager` in .github/workflows/release.yml.
+# Each one carries the bundled Bibles, so Mirror works with no setup.
+[package.metadata.packager]
+productName = "Mirror"
+identifier = "io.github.divineamunega.mirror"
+category = "Video"
+homepage = "https://github.com/divineamunega/mirror"
+icons = ["../../assets/icons/*.png"]
+binaries = [{ path = "mirror", main = true }]
+resources = [{ src = "../../bibles", target = "bibles" }]
+
+[package.metadata.packager.deb]
+depends = ["libfontconfig1", "libxkbcommon0"]
+
+[package.metadata.packager.nsis]
+installerIcon = "../../assets/icons/icon.ico"
