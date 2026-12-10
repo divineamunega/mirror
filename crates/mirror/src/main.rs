@@ -191,6 +191,11 @@ fn run(args: &Args) -> Result<(), String> {
     }
     let store = Store::new(args.state.clone());
     let window = AppWindow::new().map_err(|error| format!("can't open the window: {error}"))?;
+    // On Linux the dock and taskbar find the window's icon through its app id,
+    // which must match the installed `mirror.desktop`.
+    if let Err(error) = slint::set_xdg_app_id("mirror") {
+        tracing::warn!(%error, "can't set the window's app id");
+    }
 
     let preview_slot: Arc<Mutex<Option<Frame>>> = Arc::default();
     let reports = {
