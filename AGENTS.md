@@ -15,6 +15,7 @@ changing how things fit together.
 - `crates/mirror`: the app. `shell.rs` runs the engine, `output.rs` is the
   supervised NDI thread, `store.rs` saves what's live, `ui/main.slint` is the window.
 - `xtask`: `cargo xtask ci | diagrams | mutants`.
+- `bibles/`: the public-domain Bibles (KJV, ASV, WEB) shipped with the app.
 
 ## Checks
 
@@ -38,4 +39,5 @@ changing how things fit together.
 - Simulation: a failing seed reruns with `MIRROR_SIM_SEED=<seed>`; more seeds
   with `MIRROR_SIM_SEEDS=<count>`.
 - NDI tests skip without the NDI runtime unless `MIRROR_REQUIRE_NDI=1`.
-- Never commit Bible text beyond the few public-domain verses in fixtures.
+- Only public-domain Bibles are committed: `bibles/` (shipped with the app,
+  see its README) and the few verses in test fixtures. Never a copyrighted one.

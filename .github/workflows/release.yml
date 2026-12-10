@@ -40,6 +40,7 @@ jobs:
           name="mirror-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
           mkdir -p "dist/$name"
           cp README.md assets/fonts/OpenSans-LICENSE.txt "dist/$name/"
+          cp -R bibles "dist/$name/bibles"
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/mirror.exe "dist/$name/"
             (cd dist && 7z a -bd "$name.zip" "$name" > /dev/null)
