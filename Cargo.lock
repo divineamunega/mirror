@@ -2678,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "mirror"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "mirror-bible",
  "mirror-core",
@@ -2697,7 +2697,7 @@ dependencies = [
 
 [[package]]
 name = "mirror-bible"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "mirror-core",
  "rusqlite",
@@ -2707,7 +2707,7 @@ dependencies = [
 
 [[package]]
 name = "mirror-core"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "proptest",
  "rand",
@@ -2719,7 +2719,7 @@ dependencies = [
 
 [[package]]
 name = "mirror-ndi"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "libloading 0.9.1",
  "mirror-core",
@@ -2729,7 +2729,7 @@ dependencies = [
 
 [[package]]
 name = "mirror-render"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "cosmic-text",
  "mirror-core",
@@ -5913,7 +5913,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "mirror-core",
  "serde_json",

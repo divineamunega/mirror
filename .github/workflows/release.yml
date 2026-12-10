@@ -1,12 +1,20 @@
 # Builds Mirror for Linux, Windows and macOS and publishes a GitHub Release.
 # Push a version tag to cut one: git tag v0.1.0 && git push --tags
-# "Run workflow" builds the binaries without releasing them.
+#
+# Every merge to main also builds (without releasing). That keeps main's
+# release-build cache warm, and a tag build can only reuse caches from main,
+# so releasing takes minutes instead of a cold compile.
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -33,6 +41,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main saves: tags restore from it but can't share their own.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build --release --package mirror --locked
       - name: Package
         shell: bash
@@ -54,6 +65,7 @@ jobs:
           name: ${{ matrix.name }}
           path: dist/*
           if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 7 }}
 
   publish:
     name: Publish the release
