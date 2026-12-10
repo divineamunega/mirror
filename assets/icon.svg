@@ -1,4 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0d9488"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">M</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Mirror</title>
+  <defs>
+    <linearGradient id="mark" x1="132" y1="88" x2="380" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3C82F2"/>
+      <stop offset="1" stop-color="#7B36EB"/>
+    </linearGradient>
+    <linearGradient id="reflection" x1="132" y1="262" x2="380" y2="424" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#62CBE6"/>
+      <stop offset="1" stop-color="#C3A8F7"/>
+    </linearGradient>
+    <linearGradient id="surface" x1="96" y1="0" x2="416" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5B6CF0" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#5B6CF0"/>
+      <stop offset="1" stop-color="#5B6CF0" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#F7F8FC"/>
+  <!-- An M, and its exact reflection across the surface line. -->
+  <g transform="translate(256 256) scale(1.14) translate(-256 -256)">
+    <path fill="url(#mark)" d="M132 250V88h54l70 80 70-80h54v162h-50v-103l-74 85-74-85v103z"/>
+    <path fill="url(#reflection)" d="M132 262v162h54l70-80 70 80h54V262h-50v103l-74-85-74 85V262z"/>
+    <rect x="96" y="254" width="320" height="4" rx="2" fill="url(#surface)"/>
+  </g>
 </svg>
