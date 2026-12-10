@@ -4,6 +4,7 @@ description = "Bible verses for church services, sent to OBS over NDI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

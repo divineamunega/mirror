@@ -50,5 +50,14 @@ See [AGENTS.md](AGENTS.md) for the layout and checks, and
 [docs/adr](docs/adr) for the decisions behind them. `cargo xtask ci` runs
 everything CI does.
 
-Created in [T3 Code](https://t3.codes). The window is built with
+## Licence
+
+Mirror is licensed under either of [Apache License 2.0](LICENSE-APACHE) or
+[MIT](LICENSE-MIT), at your option. Unless you say otherwise, any contribution
+you submit is licensed the same way, with no additional terms.
+
+The bundled Bibles are public domain (see [bibles/README.md](bibles/README.md)),
+Open Sans is under the Apache License 2.0, and the window is built with
 [Slint](https://slint.dev) under its royalty-free licence.
+
+Created in [T3 Code](https://t3.codes).
