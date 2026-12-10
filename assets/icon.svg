@@ -2,8 +2,8 @@
   <title>Mirror</title>
   <defs>
     <linearGradient id="mark" x1="132" y1="88" x2="380" y2="250" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#3C82F2"/>
-      <stop offset="1" stop-color="#7B36EB"/>
+      <stop offset="0" stop-color="#4A8DF7"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
     </linearGradient>
     <linearGradient id="reflection" x1="132" y1="262" x2="380" y2="424" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#62CBE6"/>
@@ -15,7 +15,8 @@
       <stop offset="1" stop-color="#5B6CF0" stop-opacity="0"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#F7F8FC"/>
+  <rect width="512" height="512" rx="112" fill="#0C0F11"/>
+  <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="6"/>
   <!-- An M, and its exact reflection across the surface line. -->
   <g transform="translate(256 256) scale(1.14) translate(-256 -256)">
     <path fill="url(#mark)" d="M132 250V88h54l70 80 70-80h54v162h-50v-103l-74 85-74-85v103z"/>
