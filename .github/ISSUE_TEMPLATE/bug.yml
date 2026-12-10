@@ -1,0 +1,43 @@
+name: Something went wrong
+description: Mirror did something it shouldn't, or didn't do what it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      placeholder: |
+        1. Type `jn 3 16`
+        2. Press ↓ three times
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: Mirror version
+      placeholder: "0.0.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: OBS, DistroAV and NDI versions (if it's about output)
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Start Mirror from a terminal and paste what it prints.
+      render: text

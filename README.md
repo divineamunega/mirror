@@ -44,11 +44,14 @@ showing the same thing.
 `git tag v0.1.0 && git push --tags` builds the installers (AppImage and `.deb`,
 Windows setup, macOS `.dmg`) and publishes them as a GitHub Release.
 
-## Develop
+## Contribute
 
-See [AGENTS.md](AGENTS.md) for the layout and checks, and
-[docs/adr](docs/adr) for the decisions behind them. `cargo xtask ci` runs
-everything CI does.
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
+covers setting up, how the code is organised, and what a good pull request
+looks like; [AGENTS.md](AGENTS.md) is the short map and
+[docs/adr](docs/adr) holds the decisions behind it. Please follow the
+[Code of Conduct](CODE_OF_CONDUCT.md), and report security problems
+[privately](SECURITY.md).
 
 ## Licence
 
