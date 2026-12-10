@@ -1,5 +1,8 @@
 //! Mirror: Bible verses for church services, sent to OBS over NDI.
 
+// Release builds are a windowed app on Windows: no console window behind it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -153,16 +156,24 @@ fn data_folder() -> PathBuf {
     .unwrap_or_else(|| PathBuf::from("mirror-data"))
 }
 
-/// The public-domain Bibles shipped with Mirror: in `bibles/` next to the
-/// executable, or in the repository when running a development build.
+/// The public-domain Bibles shipped with Mirror, wherever its package put
+/// them: next to the executable (Windows installer, plain folder), in
+/// `usr/lib/mirror` (Linux `.deb` and `AppImage`), or in the `.app`'s
+/// `Resources` (macOS). Development builds use the repository's copy.
 fn bundled_bibles() -> Vec<PathBuf> {
-    let beside_executable = std::env::current_exe()
+    let executable_folder = std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|folder| folder.join("bibles")));
+        .and_then(|exe| exe.parent().map(Path::to_owned));
+    let packaged = executable_folder.into_iter().flat_map(|folder| {
+        [
+            folder.join("bibles"),
+            folder.join("../lib/mirror/bibles"),
+            folder.join("../Resources/bibles"),
+        ]
+    });
     let in_repository =
         cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bibles"));
-    beside_executable
-        .into_iter()
+    packaged
         .chain(in_repository)
         .filter(|folder| folder.is_dir())
         .collect()

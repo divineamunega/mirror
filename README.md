@@ -6,14 +6,24 @@ Mirror puts Bible verses on screen during church services. The operator types
 a reference (`jn 3 16`), moves through verses with the arrow keys, and Mirror
 sends each verse to OBS as an NDI source, crossfaded, at 1080p.
 
-## Run it
+## Install
+
+Download the installer for your computer from the
+[latest release](https://github.com/divineamunega/mirror/releases/latest):
+
+- **Windows:** `Mirror_…_x64-setup.exe`. It installs for you only, no admin needed.
+- **macOS:** `Mirror_…_aarch64.dmg`. Drag Mirror to Applications.
+- **Linux:** `Mirror_…_amd64.deb` on Ubuntu or Debian, or the `.AppImage` on any
+  distribution (make it executable and run it).
+
+Mirror comes with the KJV, ASV and WEB, so it works straight away. Then:
 
 1. Install [NDI Tools](https://ndi.video/tools/) (for the NDI runtime) and the
    [DistroAV](https://github.com/DistroAV/DistroAV) plugin for OBS.
-2. Mirror comes with the KJV, ASV and WEB. For other versions your church is
-   licensed to use, put OpenLP Bible files (`.sqlite`) in Mirror's Bibles folder:
-   `%APPDATA%\Mirror\bibles` on Windows, `~/.local/share/mirror/bibles` on Linux.
-3. `cargo run --release`, then add an NDI Source in OBS and pick "Mirror".
+2. Start Mirror, then in OBS add an NDI Source and pick "Mirror".
+3. For other versions your church is licensed to use, put OpenLP Bible files
+   (`.sqlite`) in Mirror's Bibles folder: `%APPDATA%\Mirror\bibles` on Windows,
+   `~/.local/share/mirror/bibles` on Linux.
 
 `mirror --help` lists the options (Bibles folder, source name, frame size).
 
@@ -31,8 +41,8 @@ showing the same thing.
 
 ## Release
 
-`git tag v0.1.0 && git push --tags` builds Mirror for Linux, Windows and
-macOS and publishes the downloads as a GitHub Release.
+`git tag v0.1.0 && git push --tags` builds the installers (AppImage and `.deb`,
+Windows setup, macOS `.dmg`) and publishes them as a GitHub Release.
 
 ## Develop
 
