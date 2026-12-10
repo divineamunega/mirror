@@ -28,6 +28,11 @@ sends each verse to OBS as an NDI source, crossfaded, at 1080p.
 Mirror remembers what was live: after a crash or restart it comes back
 showing the same thing.
 
+## Release
+
+`git tag v0.1.0 && git push --tags` builds Mirror for Linux, Windows and
+macOS and publishes the downloads as a GitHub Release.
+
 ## Develop
 
 See [AGENTS.md](AGENTS.md) for the layout and checks, and
