@@ -60,7 +60,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - if: runner.os == 'Linux'
         name: System libraries (Slint, and FUSE for building the AppImage)
         run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libfuse2t64
@@ -101,7 +101,7 @@ jobs:
             fi
           done
           ls -la ../upload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: upload/*
