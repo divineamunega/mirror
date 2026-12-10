@@ -1,0 +1,18 @@
+[package]
+name = "mirror-ndi"
+description = "Sends frames over NDI, loading the NDI runtime at startup if it is installed."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+libloading.workspace = true
+mirror-core.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+mirror-render.workspace = true
+
+[lints]
+workspace = true

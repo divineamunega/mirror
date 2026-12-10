@@ -1,0 +1,866 @@
+// The operator's control window. Typing always goes to the search box and
+// Up/Down always move between verses, whatever was clicked last. The preview
+// is the frame OBS is receiving. Output trouble takes over the status strip.
+
+import { ListView } from "std-widgets.slint";
+
+export enum OnAir { clear, showing, black }
+
+// How the NDI output is doing. Healthy is quiet; trouble is loud.
+export enum Health { starting, sending, unwatched, retrying, down }
+
+// What the verse panel shows instead of a chapter.
+export enum Panel { chapter, welcome, no-bibles, problem }
+
+export struct VerseRow {
+    number: string,
+    text: string,
+}
+
+export struct Swatch {
+    name: string,
+    top: color,
+    bottom: color,
+}
+
+global Palette {
+    out property <color> bg: #0c0f11;
+    out property <color> panel: #131719;
+    out property <color> raised: #1d2124;
+    out property <color> hover: #262b2e;
+    out property <color> line: #303539;
+    out property <color> ink: #eef0f2;
+    out property <color> ink-2: #c3c8cc;
+    out property <color> muted: #98a0a5;
+    out property <color> accent: #65bde8;
+    out property <color> selected: #10364a;
+    out property <color> tally: #ed463f;
+    out property <color> tally-deep: #6f1916;
+    out property <color> warn: #f7b746;
+    out property <color> warn-deep: #4e3104;
+    out property <color> ok: #52cd86;
+}
+
+component Keycap inherits Rectangle {
+    in property <string> text;
+    in property <bool> inverted;
+    height: 22px;
+    width: max(22px, label.preferred-width + 12px);
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: inverted ? #0c0f1160 : Palette.line;
+    label := Text {
+        text: root.text;
+        font-size: 12px;
+        font-weight: 600;
+        color: inverted ? Palette.bg : Palette.muted;
+    }
+}
+
+// A labelled keyboard shortcut, for the hint row.
+component Hint inherits HorizontalLayout {
+    in property <string> keys;
+    in property <string> does;
+    spacing: 6px;
+    Keycap {
+        text: root.keys;
+        y: (parent.height - self.height) / 2;
+    }
+    Text {
+        text: root.does;
+        color: Palette.muted;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+}
+
+component Action inherits Rectangle {
+    in property <string> text;
+    in property <string> shortcut;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 44px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.active ? Palette.ink : Palette.line;
+    background: root.active ? Palette.ink
+        : touch.pressed ? Palette.line
+        : touch.has-hover && root.enabled ? Palette.hover : Palette.raised;
+    animate background, border-color { duration: 150ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 11px;
+        spacing: 10px;
+        Text {
+            text: root.text;
+            font-size: 14px;
+            font-weight: 600;
+            color: root.active ? Palette.bg : root.enabled ? Palette.ink : Palette.muted;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.shortcut != "": Keycap {
+            text: root.shortcut;
+            inverted: root.active;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
+
+// A horizontal slider that reports the new value when released.
+component Level inherits Rectangle {
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <float> step: 5;
+    in-out property <float> value;
+    in property <string> label;
+    callback committed();
+
+    property <length> inset: 9px;
+    property <float> fraction: (root.value - root.minimum) / (root.maximum - root.minimum);
+    height: 30px;
+    horizontal-stretch: 1;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.value);
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: root.step;
+
+    function seek(x: length) {
+        root.value = clamp(
+            round(((x - root.inset) / (root.width - 2 * root.inset) * (root.maximum - root.minimum) + root.minimum) / root.step) * root.step,
+            root.minimum,
+            root.maximum);
+    }
+
+    Rectangle {
+        x: root.inset;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 2 * root.inset;
+        height: 4px;
+        border-radius: 2px;
+        background: Palette.line;
+    }
+    Rectangle {
+        x: root.inset;
+        y: (parent.height - self.height) / 2;
+        width: (parent.width - 2 * root.inset) * root.fraction;
+        height: 4px;
+        border-radius: 2px;
+        background: Palette.accent;
+    }
+    Rectangle {
+        x: root.inset + (parent.width - 2 * root.inset) * root.fraction - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: touch.pressed ? 20px : 16px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: touch.pressed || touch.has-hover ? Palette.accent : Palette.ink;
+        animate width, background { duration: 120ms; easing: ease-out; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.seek(self.mouse-x);
+            } else if (event.kind == PointerEventKind.up) {
+                root.committed();
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.seek(self.mouse-x);
+            }
+        }
+    }
+}
+
+component Switch inherits Rectangle {
+    in-out property <bool> on;
+    in property <string> label;
+    callback toggled();
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.on ? Palette.accent : Palette.line;
+    animate background { duration: 150ms; easing: ease-out; }
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.on = !root.on;
+        root.toggled();
+    }
+    Rectangle {
+        x: root.on ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.on ? Palette.bg : Palette.ink-2;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.on = !root.on;
+            root.toggled();
+        }
+    }
+}
+
+// One row of the "Look" controls: a label, the control, and its value.
+component Setting inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 12px;
+    height: 34px;
+    Text {
+        text: root.label;
+        width: 96px;
+        color: Palette.ink-2;
+        vertical-alignment: center;
+    }
+    @children
+    Text {
+        text: root.value;
+        width: 52px;
+        color: Palette.muted;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Mirror";
+    preferred-width: 1280px;
+    preferred-height: 780px;
+    min-width: 980px;
+    min-height: 640px;
+    background: Palette.bg;
+    default-font-size: 14px;
+
+    // The verse panel.
+    in property <Panel> panel: Panel.welcome;
+    in property <string> chapter-title;
+    in property <string> chapter-version;
+    in property <[VerseRow]> verses;
+    in property <int> cursor: -1;
+    // The row that is on screen now, or -1.
+    in property <int> live-row: -1;
+    in property <string> problem;
+    in property <string> bibles-folder;
+    in property <[string]> versions;
+    in property <int> version-index;
+
+    // The output.
+    in property <image> preview;
+    in property <OnAir> on-air: OnAir.clear;
+    in property <string> on-air-detail;
+    in property <Health> health: Health.starting;
+    in property <string> health-title: "Starting NDI…";
+    in property <string> health-detail;
+    in property <string> save-problem;
+
+    // The look. Changed here, sent with restyle().
+    in-out property <float> scale: 100;
+    in-out property <float> darken: 0;
+    // The sliders' values as whole percentages, for the engine.
+    out property <int> scale-percent: round(root.scale);
+    out property <int> darken-percent: round(root.darken);
+    in-out property <bool> show-reference: true;
+    in-out property <int> background-index: 0;
+    in property <[Swatch]> backgrounds;
+
+    callback search(string);
+    callback next();
+    callback previous();
+    callback select(int);
+    callback clear();
+    callback toggle-black();
+    callback restyle();
+    callback use-version(int);
+    callback retry-output();
+
+    property <length> row-height: 58px;
+
+    // Keeps the cursor's row in view with a row of context either side, so
+    // the operator always sees what Down will show next.
+    function reveal() {
+        if (root.cursor < 0) {
+            return;
+        }
+        if (root.cursor * root.row-height + list.content-y < root.row-height) {
+            list.content-y = min(0px, -(root.cursor - 1) * root.row-height);
+        } else if ((root.cursor + 2) * root.row-height + list.content-y > list.visible-height) {
+            list.content-y = list.visible-height - (root.cursor + 2) * root.row-height;
+        }
+    }
+
+    function refocus() {
+        search-box.focus();
+    }
+
+    changed cursor => {
+        root.reveal();
+    }
+    changed chapter-title => {
+        list.content-y = 0;
+        root.reveal();
+    }
+
+    forward-focus: search-box;
+
+    FocusScope {
+        // Runs before the search box sees the key, so these always work.
+        capture-key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.previous();
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.next();
+                return accept;
+            }
+            if (event.modifiers.control) {
+                if (event.text == "b" || event.text == "B") {
+                    root.toggle-black();
+                    return accept;
+                }
+                if (event.text == "l" || event.text == "L") {
+                    root.clear();
+                    return accept;
+                }
+                if (event.text == "=" || event.text == "+") {
+                    root.scale = min(200, root.scale + 10);
+                    root.restyle();
+                    return accept;
+                }
+                if (event.text == "-") {
+                    root.scale = max(50, root.scale - 10);
+                    root.restyle();
+                    return accept;
+                }
+                if (event.text.is-float() && event.text.character-count == 1 && event.text != "0") {
+                    root.use-version(event.text.to-float() - 1);
+                    return accept;
+                }
+            }
+            if (event.text == Key.Escape) {
+                search-box.text = "";
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            padding: 20px;
+            spacing: 20px;
+
+            // Finding verses.
+            VerticalLayout {
+                spacing: 14px;
+                horizontal-stretch: 1.4;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 54px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 10px;
+                        background: Palette.raised;
+                        border-width: search-box.has-focus ? 2px : 1px;
+                        border-color: search-box.has-focus ? Palette.accent : Palette.line;
+                        animate border-color { duration: 150ms; easing: ease-out; }
+
+                        Text {
+                            x: 18px;
+                            text: "Find a verse: jn 3 16, ps 23, 1 cor 13 4";
+                            font-size: 18px;
+                            color: Palette.muted;
+                            visible: search-box.text == "";
+                        }
+                        search-box := TextInput {
+                            x: 18px;
+                            width: parent.width - 36px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            single-line: true;
+                            font-size: 20px;
+                            color: Palette.ink;
+                            selection-background-color: Palette.selected;
+                            selection-foreground-color: Palette.ink;
+                            accessible-label: "Find a verse";
+                            accepted => {
+                                root.search(self.text);
+                                // The next reference typed replaces this one.
+                                self.select-all();
+                            }
+                        }
+                    }
+
+                    // Bible versions; Ctrl+1 picks the first, and so on.
+                    if root.versions.length > 0: Rectangle {
+                        border-radius: 10px;
+                        background: Palette.panel;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        HorizontalLayout {
+                            padding: 4px;
+                            spacing: 2px;
+                            for version[index] in root.versions: Rectangle {
+                                width: max(56px, name.preferred-width + 28px);
+                                border-radius: 7px;
+                                background: index == root.version-index ? Palette.hover
+                                    : pick.has-hover ? Palette.raised : transparent;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                accessible-role: button;
+                                accessible-label: version;
+                                accessible-checked: index == root.version-index;
+                                name := Text {
+                                    text: version;
+                                    font-weight: 600;
+                                    color: index == root.version-index ? Palette.ink : Palette.muted;
+                                }
+                                pick := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.use-version(index);
+                                        root.refocus();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 12px;
+                    background: Palette.panel;
+                    clip: true;
+
+                    VerticalLayout {
+                        visible: root.panel == Panel.chapter;
+                        HorizontalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            height: 56px;
+                            spacing: 10px;
+                            Text {
+                                text: root.chapter-title;
+                                font-size: 20px;
+                                font-weight: 700;
+                                color: Palette.ink;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.chapter-version;
+                                color: Palette.muted;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                        Rectangle {
+                            height: 1px;
+                            background: Palette.line;
+                        }
+                        list := ListView {
+                            for verse[index] in root.verses: Rectangle {
+                                height: root.row-height;
+                                background: index == root.cursor ? Palette.selected
+                                    : row.has-hover ? Palette.raised : transparent;
+                                animate background { duration: 120ms; easing: ease-out; }
+                                accessible-role: list-item;
+                                accessible-label: verse.number + " " + verse.text;
+                                row := TouchArea {
+                                    clicked => {
+                                        root.select(index);
+                                        root.refocus();
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 20px;
+                                    spacing: 10px;
+                                    // On-air mark: the verse OBS is showing.
+                                    Rectangle {
+                                        width: 8px;
+                                        Rectangle {
+                                            width: 8px;
+                                            height: 8px;
+                                            border-radius: 4px;
+                                            background: Palette.tally;
+                                            visible: index == root.live-row;
+                                        }
+                                    }
+                                    Text {
+                                        text: verse.number;
+                                        width: 30px;
+                                        font-weight: 700;
+                                        color: index == root.live-row ? Palette.tally
+                                            : index == root.cursor ? Palette.accent : Palette.muted;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: verse.text;
+                                        font-size: 15px;
+                                        color: index == root.cursor ? Palette.ink : Palette.ink-2;
+                                        wrap: word-wrap;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.panel == Panel.welcome: VerticalLayout {
+                        alignment: center;
+                        padding: 48px;
+                        spacing: 12px;
+                        Text {
+                            text: "Type a reference and press Enter";
+                            font-size: 20px;
+                            font-weight: 700;
+                            color: Palette.ink;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Books can be shortened: jn, ps, 1 cor, rev. The chapter's verses appear here, and the verse goes live straight away.";
+                            color: Palette.muted;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    if root.panel == Panel.no-bibles: VerticalLayout {
+                        alignment: center;
+                        padding: 48px;
+                        spacing: 12px;
+                        Text {
+                            text: "No Bibles yet";
+                            font-size: 20px;
+                            font-weight: 700;
+                            color: Palette.ink;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Put OpenLP Bible files (.sqlite) in this folder, then restart Mirror:";
+                            color: Palette.muted;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: root.bibles-folder;
+                            color: Palette.ink-2;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    if root.panel == Panel.problem: VerticalLayout {
+                        alignment: center;
+                        padding: 48px;
+                        Text {
+                            text: root.problem;
+                            font-size: 17px;
+                            color: Palette.warn;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 18px;
+                    height: 22px;
+                    Hint {
+                        keys: "Enter";
+                        does: "find";
+                    }
+                    Hint {
+                        keys: "↑ ↓";
+                        does: "move";
+                    }
+                    Hint {
+                        keys: "Esc";
+                        does: "clear search";
+                    }
+                    Hint {
+                        keys: "Ctrl 1–9";
+                        does: "version";
+                    }
+                    Hint {
+                        keys: "Ctrl − +";
+                        does: "text size";
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            // What OBS is receiving, and how it looks.
+            VerticalLayout {
+                min-width: 420px;
+                preferred-width: 540px;
+                max-width: 640px;
+                horizontal-stretch: 1;
+                spacing: 14px;
+
+                // Tally: what the screen is doing, in a word and a colour.
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 10px;
+                    Rectangle {
+                        width: tally-word.preferred-width + 18px;
+                        border-radius: 5px;
+                        border-width: root.on-air == OnAir.clear ? 1px : 0px;
+                        border-color: Palette.line;
+                        background: root.on-air == OnAir.showing ? Palette.tally
+                            : root.on-air == OnAir.black ? Palette.ink : transparent;
+                        animate background { duration: 150ms; easing: ease-out; }
+                        tally-word := Text {
+                            text: root.on-air == OnAir.showing ? "LIVE"
+                                : root.on-air == OnAir.black ? "BLACK" : "CLEAR";
+                            font-size: 12px;
+                            font-weight: 800;
+                            letter-spacing: 0.6px;
+                            color: root.on-air == OnAir.clear ? Palette.muted : Palette.bg;
+                        }
+                    }
+                    Text {
+                        text: root.on-air-detail;
+                        color: Palette.ink-2;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                Rectangle {
+                    height: self.width * 9 / 16;
+                    border-radius: 6px;
+                    background: #000;
+                    border-width: 2px;
+                    border-color: root.on-air == OnAir.showing ? Palette.tally : Palette.line;
+                    animate border-color { duration: 150ms; easing: ease-out; }
+                    clip: true;
+                    Image {
+                        x: 2px;
+                        y: 2px;
+                        width: parent.width - 4px;
+                        height: parent.height - 4px;
+                        source: root.preview;
+                        image-fit: contain;
+                        image-rendering: smooth;
+                        accessible-role: image;
+                        accessible-label: "What OBS is receiving";
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Action {
+                        text: root.on-air == OnAir.black ? "Lift black" : "Black";
+                        shortcut: "Ctrl B";
+                        active: root.on-air == OnAir.black;
+                        clicked => {
+                            root.toggle-black();
+                            root.refocus();
+                        }
+                    }
+                    Action {
+                        text: "Clear";
+                        shortcut: "Ctrl L";
+                        enabled: root.on-air == OnAir.showing;
+                        clicked => {
+                            root.clear();
+                            root.refocus();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 4px;
+                }
+
+                Setting {
+                    label: "Text size";
+                    value: round(root.scale) + "%";
+                    Level {
+                        label: "Text size";
+                        minimum: 50;
+                        maximum: 200;
+                        step: 5;
+                        value <=> root.scale;
+                        committed => {
+                            root.restyle();
+                            root.refocus();
+                        }
+                    }
+                }
+                Setting {
+                    label: "Darken";
+                    value: round(root.darken) + "%";
+                    Level {
+                        label: "Darken the background";
+                        minimum: 0;
+                        maximum: 90;
+                        step: 5;
+                        value <=> root.darken;
+                        committed => {
+                            root.restyle();
+                            root.refocus();
+                        }
+                    }
+                }
+                Setting {
+                    label: "Background";
+                    value: "";
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        for swatch[index] in root.backgrounds: Rectangle {
+                            width: 38px;
+                            height: 28px;
+                            y: 3px;
+                            border-radius: 7px;
+                            border-width: 2px;
+                            border-color: index == root.background-index ? Palette.accent
+                                : pick-background.has-hover ? Palette.muted : Palette.line;
+                            animate border-color { duration: 150ms; easing: ease-out; }
+                            accessible-role: button;
+                            accessible-label: swatch.name;
+                            accessible-checked: index == root.background-index;
+                            Rectangle {
+                                x: 4px;
+                                y: 4px;
+                                width: parent.width - 8px;
+                                height: parent.height - 8px;
+                                border-radius: 4px;
+                                background: @linear-gradient(180deg, swatch.top 0%, swatch.bottom 100%);
+                            }
+                            pick-background := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.background-index = index;
+                                    root.restyle();
+                                    root.refocus();
+                                }
+                            }
+                        }
+                    }
+                }
+                Setting {
+                    label: "Reference";
+                    value: root.show-reference ? "Shown" : "Hidden";
+                    HorizontalLayout {
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        Switch {
+                            y: 6px;
+                            label: "Show the reference";
+                            on <=> root.show-reference;
+                            toggled => {
+                                root.restyle();
+                                root.refocus();
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+
+                if root.save-problem != "": Text {
+                    text: root.save-problem;
+                    color: Palette.warn;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                // Output status. Fixed height, so trouble never moves anything.
+                Rectangle {
+                    height: 72px;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: root.health == Health.down ? Palette.tally
+                        : root.health == Health.retrying ? Palette.warn : Palette.line;
+                    background: root.health == Health.down ? Palette.tally-deep
+                        : root.health == Health.retrying ? Palette.warn-deep : Palette.panel;
+                    animate background, border-color { duration: 200ms; easing: ease-out; }
+                    accessible-role: text;
+                    accessible-label: root.health-title + ". " + root.health-detail;
+
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 12px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 10px;
+                            Rectangle {
+                                width: 10px;
+                                height: 10px;
+                                border-radius: 5px;
+                                background: root.health == Health.sending ? Palette.ok
+                                    : root.health == Health.down ? Palette.tally
+                                    : root.health == Health.starting ? Palette.muted : Palette.warn;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: root.health-title;
+                                font-weight: 700;
+                                color: root.health == Health.retrying ? Palette.warn : Palette.ink;
+                                overflow: elide;
+                            }
+                            if root.health-detail != "": Text {
+                                text: root.health-detail;
+                                font-size: 12px;
+                                color: root.health == Health.down || root.health == Health.retrying ? Palette.ink-2 : Palette.muted;
+                                overflow: elide;
+                            }
+                        }
+                        if root.health == Health.down: Action {
+                            width: 96px;
+                            height: 38px;
+                            y: (parent.height - self.height) / 2;
+                            text: "Retry";
+                            shortcut: "";
+                            clicked => {
+                                root.retry-output();
+                                root.refocus();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

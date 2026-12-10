@@ -1,0 +1,11 @@
+# Tests may panic: a failed assertion is the point.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+# A bool in a struct or a function's parameters is a state hiding in plain sight: use an enum.
+max-struct-bools = 0
+max-fn-params-bools = 0
+# Product names, not code.
+doc-valid-idents = ["OpenLP", "BibleShow", "WebSocket", "DistroAV", "..", "OBS", "NDI"]

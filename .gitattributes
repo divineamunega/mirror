@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.ttf binary
+*.png binary
+*.sqlite binary
+docs/state-machines.md linguist-generated
