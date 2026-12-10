@@ -37,7 +37,15 @@ rand_chacha = "0.10.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-slint = "1.19.1"
+# The software renderer is enough for the control window; OpenGL (femtovg)
+# and the system tray are left out to keep builds small.
+slint = { version = "1.19.1", default-features = false, features = [
+  "std",
+  "compat-1-2",
+  "backend-winit",
+  "renderer-software",
+  "accessibility",
+] }
 slint-build = "1.19.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
