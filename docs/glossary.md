@@ -1,0 +1,68 @@
+# Glossary
+
+The words Mirror's window, code and docs use, each with one meaning.
+
+**Operator.** The person at the desk running Mirror during a service,
+usually a trained volunteer.
+
+**Reference.** What the operator types to find a verse: `jn 3 16`,
+`1 cor 13`, `Ps 23:1`. Book names can be abbreviated.
+
+**Version.** A Bible translation, such as KJV or WEB. Each one is an OpenLP
+`.sqlite` file in a Bibles folder. Mirror bundles the public-domain KJV, ASV
+and WEB; churches add the versions they're licensed for.
+
+**Chapter.** The chapter the verse list shows. The arrow keys move through
+its verses and carry on into the next or previous chapter, and across books.
+
+**Slide.** One verse as it appears on screen: its text, and its reference
+line ("John 3:16 KJV").
+
+**Live.** What OBS is showing right now: the screen and the look. Mirror
+saves it on every change, so a restart comes back showing the same thing.
+
+**Screen.** One of three things:
+- **Showing:** a slide on the background.
+- **Clear:** the background with no text.
+- **Black:** pure black. Black remembers what to return to; choosing verses
+  while black changes that, but never lifts black by accident.
+
+**Look.** How the screen is drawn: background, darkening, text size,
+text colour, and whether the reference line is shown.
+
+**Background.** A solid colour or top-to-bottom gradient behind the text
+(Black, Night, Deep blue, Plum, Forest, Ember).
+
+**Darken.** How much the background is darkened under the text, 0% to 90%.
+
+**Text size (scale).** Relative to the largest size that fits the screen,
+50% to 200%.
+
+**Fade.** The crossfade from one picture to the next. Between fades Mirror
+repeats the last frame slowly, which tells OBS the source is alive.
+
+**Output.** Where frames go: one NDI source, named "Mirror" unless started
+with `--name`.
+
+**Link.** The output's connection to NDI. It retries on its own after a
+failure, forever; only a missing NDI runtime waits for the operator.
+
+**Health.** The strip at the top of the window that says whether OBS is
+receiving. Quiet when all is well, loud when it isn't.
+
+**Tally.** The LIVE / BLACK / CLEAR badge showing what OBS is getting.
+
+**Receiver.** Something taking the NDI source, normally OBS.
+
+**Preview.** The small copy of the output in Mirror's window, drawn from the
+same frames OBS receives.
+
+**Golden frame.** A committed PNG of what a given live state must render to.
+The renderer's tests compare against them.
+
+**Simulation.** Thousands of random operator sessions run against
+`mirror-core`, checking the rules that must always hold.
+
+**State machine.** An enum with a pure `step` function and a table of its
+transitions. Every stateful decision in Mirror is one; see
+[state-machines.md](state-machines.md).

@@ -20,7 +20,9 @@ Mirror comes with the KJV, ASV and WEB, so it works straight away. Then:
 
 1. Install [NDI Tools](https://ndi.video/tools/) (for the NDI runtime) and the
    [DistroAV](https://github.com/DistroAV/DistroAV) plugin for OBS.
-2. Start Mirror, then in OBS add an NDI Source and pick "Mirror".
+2. Start Mirror, then in OBS add an NDI Source and pick "Mirror". The
+   [OBS setup guide](docs/user/obs-setup.md) walks through it, including
+   getting the text sharp.
 3. For other versions your church is licensed to use, put OpenLP Bible files
    (`.sqlite`) in Mirror's Bibles folder: `%APPDATA%\Mirror\bibles` on Windows,
    `~/.local/share/mirror/bibles` on Linux.
