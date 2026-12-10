@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::machine::{Named, StateMachine, Transition, edge};
+use crate::output_size::{OutputSize, SizeEvent};
 
 /// One verse as it appears on screen.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +186,9 @@ pub struct Live {
     pub revision: Revision,
     pub screen: Screen,
     pub look: Look,
+    /// Saves from before the size could be chosen have none: the default.
+    #[serde(default)]
+    pub size: OutputSize,
 }
 
 impl Default for Live {
@@ -193,6 +197,7 @@ impl Default for Live {
             revision: Revision::default(),
             screen: Screen::Clear,
             look: Look::default(),
+            size: OutputSize::default(),
         }
     }
 }
@@ -204,6 +209,8 @@ pub enum Command {
     Clear,
     ToggleBlack,
     Restyle(Look),
+    /// Changes the frame size. What's on screen stays on screen.
+    Resize(SizeEvent),
 }
 
 impl Named for Command {
@@ -213,6 +220,7 @@ impl Named for Command {
             Self::Clear => "clear",
             Self::ToggleBlack => "toggle black",
             Self::Restyle(_) => "restyle",
+            Self::Resize(_) => "resize",
         }
     }
 }
@@ -260,6 +268,7 @@ impl Live {
                 };
             }
             Command::Restyle(look) => next.look = look,
+            Command::Resize(event) => next.size = self.size.step(event),
         }
         if next == self {
             return (self, None);
@@ -277,15 +286,18 @@ impl StateMachine for Live {
         edge("clear", "show", "showing"),
         edge("clear", "toggle black", "black"),
         edge("clear", "restyle", "clear"),
+        edge("clear", "resize", "clear"),
         edge("showing", "show", "showing"),
         edge("showing", "clear", "clear"),
         edge("showing", "toggle black", "black"),
         edge("showing", "restyle", "showing"),
+        edge("showing", "resize", "showing"),
         edge("black", "show", "black"),
         edge("black", "clear", "black"),
         edge("black", "toggle black", "clear"),
         edge("black", "toggle black", "showing"),
         edge("black", "restyle", "black"),
+        edge("black", "resize", "black"),
     ];
     type Event = Command;
 

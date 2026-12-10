@@ -10,6 +10,7 @@ pub mod link;
 pub mod live;
 pub mod machine;
 pub mod navigator;
+pub mod output_size;
 pub mod reference;
 
 /// Removes the KJV's italics and Psalm-title markers ("[the]", "<Psalm>")

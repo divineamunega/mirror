@@ -25,12 +25,18 @@ use mirror_bible::Library;
 use mirror_core::engine::Input;
 use mirror_core::layout::Size;
 use mirror_core::live::{Live, Resume, Screen, Slide};
+use mirror_core::output_size::{FrameSize, SizeEvent};
 use mirror_ndi::{Ndi, Receiver};
 use mirror_render::Renderer;
 
 const SIZE: Size = Size {
     width: 640,
     height: 360,
+};
+/// An uneven size, as on a 1366×768 laptop, picked mid-service.
+const RESIZED: Size = Size {
+    width: 683,
+    height: 384,
 };
 
 fn bibles(folder: &Path) -> Library {
@@ -122,13 +128,17 @@ fn obs_receives_the_verse_the_operator_finds() {
     let output = Output::spawn(
         Config {
             name: name.clone(),
-            size: SIZE,
             preview: Size {
                 width: 320,
                 height: 180,
             },
         },
-        Live::default(),
+        Live {
+            size: mirror_core::output_size::OutputSize::Chosen {
+                size: FrameSize::new(SIZE).unwrap(),
+            },
+            ..Live::default()
+        },
         Box::new(move |report| {
             if let Report::Health(health) = report {
                 drop(reports.send(health));
@@ -144,12 +154,15 @@ fn obs_receives_the_verse_the_operator_finds() {
     );
     let mut obs = Receiver::connect(ndi, &name, 10_000).expect("OBS finds the source");
 
+    shell.handle(Input::Resize(SizeEvent::Choose(
+        FrameSize::new(SIZE).unwrap(),
+    )));
     shell.handle(Input::Search("ps 23".to_owned()));
     let expected = Renderer::new()
         .render(shell.engine().live(), SIZE)
         .unwrap()
         .bgra();
-    receives(&mut obs, &expected, "Psalm 23:1");
+    receives(&mut obs, &expected, SIZE, "Psalm 23:1");
 
     let deadline = Instant::now() + Duration::from_secs(10);
     let watched = std::iter::from_fn(|| {
@@ -157,7 +170,7 @@ fn obs_receives_the_verse_the_operator_finds() {
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .ok()
     })
-    .any(|health| matches!(health, Health::Sending { receivers } if receivers >= 1));
+    .any(|health| matches!(health, Health::Sending { receivers, size } if receivers >= 1 && size == SIZE));
     assert!(watched, "the window is told OBS is receiving");
 
     shell.handle(Input::ToggleBlack);
@@ -165,20 +178,39 @@ fn obs_receives_the_verse_the_operator_finds() {
         .render(shell.engine().live(), SIZE)
         .unwrap()
         .bgra();
-    receives(&mut obs, &black, "black");
+    receives(&mut obs, &black, SIZE, "black");
+
+    // Picking a new size mid-service: the same source, still black, at the new size.
+    shell.handle(Input::Resize(SizeEvent::Choose(
+        FrameSize::new(RESIZED).unwrap(),
+    )));
+    assert!(matches!(shell.engine().live().screen, Screen::Black { .. }));
+    let resized = Renderer::new()
+        .render(shell.engine().live(), RESIZED)
+        .unwrap()
+        .bgra();
+    receives(&mut obs, &resized, RESIZED, "black at the new size");
+    shell.handle(Input::ToggleBlack);
+    let lifted = Renderer::new()
+        .render(shell.engine().live(), RESIZED)
+        .unwrap()
+        .bgra();
+    receives(&mut obs, &lifted, RESIZED, "Psalm 23:1 at the new size");
     drop(output);
 }
 
 /// Waits for `obs` to receive a frame close to `expected` (NDI compresses
 /// frames, and the output crossfades, so frames arrive close, then exact).
-fn receives(obs: &mut Receiver, expected: &[u8], what: &str) {
+fn receives(obs: &mut Receiver, expected: &[u8], size: Size, what: &str) {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut closest = u64::MAX;
     while Instant::now() < deadline {
         let Some(frame) = obs.next_frame(200) else {
             continue;
         };
-        assert_eq!(frame.size, SIZE);
+        if frame.size != size {
+            continue; // Frames of the old size still in flight.
+        }
         let total: u64 = frame
             .bgra
             .iter()

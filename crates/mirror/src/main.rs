@@ -21,6 +21,7 @@ use mirror_core::live::{
     Background, Darken, Live, Look, ReferenceLine, Resume, Rgb, Screen, TextScale,
 };
 use mirror_core::navigator::NavView;
+use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
 use mirror_render::Frame;
 use slint::{ComponentHandle as _, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
@@ -48,23 +49,18 @@ Usage: mirror [options]
   --bibles <folder>   OpenLP Bible files (.sqlite)   [default: <data>/bibles]
   --state <file>      where Mirror remembers what's live [default: <data>/live.json]
   --name <name>       the NDI source name OBS lists   [default: Mirror]
-  --size <WxH>        the output frame size           [default: 1920x1080]
+  --size <WxH>        the output frame size, as if picked in the window
+                      [default: the display's size, or what was last picked]
   --help              show this
 
 <data> is %APPDATA%\\Mirror on Windows and ~/.local/share/mirror elsewhere.";
-
-/// The control window's preview: a quarter of the HD pixels, crisp on high-density screens.
-const PREVIEW: Size = Size {
-    width: 960,
-    height: 540,
-};
 
 #[derive(Debug)]
 struct Args {
     bibles: PathBuf,
     state: PathBuf,
     name: String,
-    size: Size,
+    size: Option<FrameSize>,
 }
 
 #[derive(Debug)]
@@ -107,7 +103,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Command, String> {
         bibles: data.join("bibles"),
         state: data.join("live.json"),
         name: "Mirror".to_owned(),
-        size: Size::HD,
+        size: None,
     };
     let mut args = args;
     while let Some(flag) = args.next() {
@@ -121,25 +117,30 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Command, String> {
             "--bibles" => parsed.bibles = value.into(),
             "--state" => parsed.state = value.into(),
             "--name" => parsed.name = value,
-            "--size" => parsed.size = parse_size(&value)?,
+            "--size" => parsed.size = Some(parse_size(&value)?),
             _ => return Err(format!("unknown option {flag}\n\n{USAGE}")),
         }
     }
     Ok(Command::Run(parsed))
 }
 
-fn parse_size(text: &str) -> Result<Size, String> {
+fn parse_size(text: &str) -> Result<FrameSize, String> {
     let bad = || format!("--size should look like 1920x1080, not {text:?}");
-    let (width, height) = text.split_once(['x', 'X']).ok_or_else(bad)?;
-    let width: u32 = width.trim().parse().map_err(|_| bad())?;
-    let height: u32 = height.trim().parse().map_err(|_| bad())?;
-    if width < PREVIEW.width || height < PREVIEW.height || width > 7680 || height > 4320 {
-        return Err(format!(
-            "--size must be between {}x{} and 7680x4320",
-            PREVIEW.width, PREVIEW.height
-        ));
-    }
-    Ok(Size { width, height })
+    let (width, height) = text.split_once(['x', 'X', '×']).ok_or_else(bad)?;
+    frame_size(width, height).ok_or_else(|| {
+        let (smallest, largest) = (FrameSize::SMALLEST, FrameSize::LARGEST);
+        format!(
+            "--size must be between {}x{} and {}x{}",
+            smallest.width, smallest.height, largest.width, largest.height
+        )
+    })
+}
+
+/// A width and height as typed, if they make a size Mirror can send.
+fn frame_size(width: &str, height: &str) -> Option<FrameSize> {
+    let width = width.trim().parse().ok()?;
+    let height = height.trim().parse().ok()?;
+    FrameSize::new(Size { width, height }).ok()
 }
 
 fn data_folder() -> PathBuf {
@@ -201,12 +202,11 @@ fn run(args: &Args) -> Result<(), String> {
     let reports = {
         let window = window.as_weak();
         let name = args.name.clone();
-        let size = args.size;
         Box::new(move |report: Report| match report {
             Report::Health(health) => {
                 let name = name.clone();
                 let posted = window.upgrade_in_event_loop(move |window| {
-                    show_health(&window, &health, &name, size);
+                    show_health(&window, &health, &name);
                 });
                 if posted.is_err() {
                     tracing::debug!("the window has closed");
@@ -237,35 +237,90 @@ fn run(args: &Args) -> Result<(), String> {
     };
     let config = Config {
         name: args.name.clone(),
-        size: args.size,
-        preview: PREVIEW,
+        // The window reports the preview's real pixels once it's laid out.
+        preview: Size {
+            width: 0,
+            height: 0,
+        },
     };
     let output =
         Output::spawn(config, store.load().live, reports).map_err(|error| error.to_string())?;
     let feed = output.feed();
-    let shell = Shell::new(
+    let mut shell = Shell::new(
         library,
         store,
         Box::new(move |live: &Live| feed.show(live.clone())),
     );
+    if let Some(size) = args.size {
+        shell.handle(Input::Resize(SizeEvent::Choose(size)));
+    }
 
     let app = Rc::new(RefCell::new(App {
         shell,
         chapter: None,
+        display: None,
     }));
     setup(&window, &app, args, output);
+    // The display is only known once the window is open on it.
+    slint::Timer::single_shot(std::time::Duration::from_millis(100), {
+        let app = app.clone();
+        let window = window.as_weak();
+        move || {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let Some(found) = primary_display(&window) else {
+                tracing::warn!("can't tell the display's size; sending the standard size");
+                return;
+            };
+            tracing::info!(
+                width = found.size().width,
+                height = found.size().height,
+                "found the display"
+            );
+            let mut app = app.borrow_mut();
+            app.display = Some(found);
+            app.shell
+                .handle(Input::Resize(SizeEvent::DisplayFound(found)));
+            present(&window, &mut app);
+        }
+    });
     window
         .run()
         .map_err(|error| format!("the window failed: {error}"))
 }
 
-/// The window's state that isn't the engine's: which chapter the verse list holds.
+/// The window's state that isn't the engine's: which chapter the verse list
+/// holds, and the primary display's size once it's known.
 struct App {
     shell: Shell,
     chapter: Option<(Book, u16, String)>,
+    display: Option<FrameSize>,
+}
+
+/// The primary display's resolution: OBS's default canvas size. Wayland
+/// doesn't say which display is primary, so it falls back to the window's.
+fn primary_display(window: &AppWindow) -> Option<FrameSize> {
+    use slint::winit_030::{WinitWindowAccessor as _, winit};
+    let size = window
+        .window()
+        .with_winit_window(|window: &winit::window::Window| {
+            window
+                .primary_monitor()
+                .or_else(|| window.current_monitor())
+                .or_else(|| window.available_monitors().next())
+                .map(|monitor| monitor.size())
+        })
+        .flatten()?;
+    FrameSize::new(Size {
+        width: size.width,
+        height: size.height,
+    })
+    .ok()
 }
 
 fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output) {
+    let output = Rc::new(output);
     {
         let app = app.borrow();
         let library = app.shell.library();
@@ -288,6 +343,11 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
             })
             .collect();
         window.set_backgrounds(ModelRc::new(VecModel::from(swatches)));
+        let presets: Vec<slint::SharedString> = FrameSize::PRESETS
+            .iter()
+            .map(|size| dimensions(*size).into())
+            .collect();
+        window.set_size_presets(ModelRc::new(VecModel::from(presets)));
         let look = app.shell.engine().live().look;
         window.set_scale(f32::from(look.scale.percent()));
         window.set_darken(f32::from(look.darken.percent()));
@@ -345,6 +405,7 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
     });
     window.on_use_version({
         let app = app.clone();
+        let handle = handle.clone();
         move |index| {
             let version = usize::try_from(index).ok().and_then(|index| {
                 app.borrow()
@@ -359,7 +420,58 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
             }
         }
     });
+    setup_size(window, app, handle, &output);
     window.on_retry_output(move || output.retry());
+}
+
+/// The output size controls, and the preview's pixels.
+fn setup_size(
+    window: &AppWindow,
+    app: &Rc<RefCell<App>>,
+    handle: impl Fn(Input) + Clone + 'static,
+    output: &Rc<Output>,
+) {
+    window.on_choose_size({
+        let handle = handle.clone();
+        move |index| {
+            let preset = usize::try_from(index)
+                .ok()
+                .and_then(|index| FrameSize::PRESETS.get(index));
+            if let Some(size) = preset {
+                handle(Input::Resize(SizeEvent::Choose(*size)));
+            }
+        }
+    });
+    window.on_match_display({
+        let handle = handle.clone();
+        let app = app.clone();
+        move || {
+            let display = app.borrow().display;
+            if let Some(display) = display {
+                handle(Input::Resize(SizeEvent::MatchDisplay(display)));
+            }
+        }
+    });
+    window.on_custom_size(move |width, height| {
+        let Some(size) = frame_size(&width, &height) else {
+            return false;
+        };
+        handle(Input::Resize(SizeEvent::Choose(size)));
+        true
+    });
+    window.on_preview_resized({
+        let output = output.clone();
+        let window = window.as_weak();
+        move || {
+            if let Some(window) = window.upgrade() {
+                let pixels = |value: i32| u32::try_from(value).unwrap_or(0);
+                output.preview(Size {
+                    width: pixels(window.get_preview_pixels_width()),
+                    height: pixels(window.get_preview_pixels_height()),
+                });
+            }
+        }
+    });
 }
 
 /// The look the operator has set in the window.
@@ -411,6 +523,7 @@ fn present(window: &AppWindow, app: &mut App) {
         ),
     };
     window.set_on_air(on_air);
+    present_size(window, live.size, app.display);
     window.set_on_air_detail(detail.into());
     window.set_save_problem(
         app.shell
@@ -465,6 +578,34 @@ fn present(window: &AppWindow, app: &mut App) {
     app.chapter = chapter_key;
 }
 
+/// Which output size is in use, and why.
+fn present_size(window: &AppWindow, size: OutputSize, display: Option<FrameSize>) {
+    let frame = size.frame();
+    window.set_output_size(dimensions(frame).into());
+    window.set_output_size_reason(
+        match size {
+            OutputSize::Standard => "the standard size",
+            OutputSize::Display { .. } => "matches your display",
+            OutputSize::Chosen { .. } => "set by you",
+        }
+        .into(),
+    );
+    window.set_following_display(matches!(size, OutputSize::Display { .. }));
+    window.set_display_size(display.map(dimensions).unwrap_or_default().into());
+    let preset = match size {
+        OutputSize::Standard | OutputSize::Chosen { .. } => FrameSize::PRESETS
+            .iter()
+            .position(|preset| *preset == frame),
+        OutputSize::Display { .. } => None,
+    };
+    window.set_size_preset_index(
+        preset
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(-1),
+    );
+    window.set_size_is_custom(matches!(size, OutputSize::Chosen { .. }) && preset.is_none());
+}
+
 /// Starts a message with a capital letter, as the window shows it.
 fn sentence(text: &str) -> String {
     let mut chars = text.chars();
@@ -473,15 +614,21 @@ fn sentence(text: &str) -> String {
     })
 }
 
-fn show_health(window: &AppWindow, health: &OutputHealth, name: &str, size: Size) {
+/// "1366 × 768", as the window writes sizes.
+fn dimensions(size: FrameSize) -> String {
+    let size = size.size();
+    format!("{} × {}", size.width, size.height)
+}
+
+fn show_health(window: &AppWindow, health: &OutputHealth, name: &str) {
     let (state, title, detail) = match health {
         OutputHealth::Starting => (Health::Starting, "Starting NDI…".to_owned(), String::new()),
-        OutputHealth::Sending { receivers: 0 } => (
+        OutputHealth::Sending { receivers: 0, .. } => (
             Health::Unwatched,
             "Sending, but OBS isn't receiving".to_owned(),
             format!("In OBS, add an NDI Source and pick “{name}”"),
         ),
-        OutputHealth::Sending { receivers } => (
+        OutputHealth::Sending { receivers, size } => (
             Health::Sending,
             "Sending to OBS".to_owned(),
             format!(

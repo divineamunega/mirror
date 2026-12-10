@@ -9,6 +9,8 @@
 //! - black is only lifted by toggling black
 //! - a lookup reply for anything but the latest request changes nothing
 //! - a verse on screen is a real verse from the Bible
+//! - changing the output size never changes what's on screen or how it looks
+//! - a size the operator chose is never replaced by the display's
 
 #![allow(
     clippy::expect_used,
@@ -24,6 +26,7 @@ use mirror_core::book::Book;
 use mirror_core::engine::{Engine, Input, Output};
 use mirror_core::live::{Background, Live, Look, ReferenceLine, Rgb, Screen};
 use mirror_core::navigator::{ChapterWanted, LookupError, RequestId};
+use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
@@ -91,13 +94,21 @@ impl Service {
 }
 
 fn operator_input(rng: &mut ChaCha8Rng) -> Input {
-    match rng.random_range(0..9) {
+    match rng.random_range(0..10) {
         0 | 1 => Input::Search(QUERIES[rng.random_range(0..QUERIES.len())].to_owned()),
         2 | 3 => Input::Next,
         4 => Input::Previous,
         5 => Input::Select(rng.random_range(0..5)),
         6 => Input::Clear,
         7 => Input::ToggleBlack,
+        8 => {
+            let size = FrameSize::PRESETS[rng.random_range(0..FrameSize::PRESETS.len())];
+            Input::Resize(match rng.random_range(0..3) {
+                0 => SizeEvent::DisplayFound(size),
+                1 => SizeEvent::Choose(size),
+                _ => SizeEvent::MatchDisplay(size),
+            })
+        }
         _ => {
             if rng.random_bool(0.5) {
                 Input::UseVersion(["KJV", "WEB"][rng.random_range(0..2)].to_owned())
@@ -110,6 +121,29 @@ fn operator_input(rng: &mut ChaCha8Rng) -> Input {
                     ..Look::default()
                 })
             }
+        }
+    }
+}
+
+/// What must hold after any operator input.
+fn check_operator_step(context: &str, before: &Live, input: &Input, after: &Live) {
+    if matches!(before.screen, Screen::Black { .. }) && *input != Input::ToggleBlack {
+        assert!(
+            matches!(after.screen, Screen::Black { .. }),
+            "{context}: black was lifted without toggling it"
+        );
+    }
+    if let Input::Resize(event) = input {
+        assert_eq!(
+            (&after.screen, &after.look),
+            (&before.screen, &before.look),
+            "{context}: resizing changed the screen"
+        );
+        if let (OutputSize::Chosen { .. }, SizeEvent::DisplayFound(_)) = (before.size, event) {
+            assert_eq!(
+                after.size, before.size,
+                "{context}: the display replaced a chosen size"
+            );
         }
     }
 }
@@ -166,14 +200,8 @@ fn run(seed: u64) {
             outputs
         } else {
             let input = operator_input(&mut rng);
-            let toggles_black = input == Input::ToggleBlack;
-            let outputs = service.apply(input);
-            if matches!(before.screen, Screen::Black { .. }) && !toggles_black {
-                assert!(
-                    matches!(service.engine.live().screen, Screen::Black { .. }),
-                    "{context}: black was lifted without toggling it"
-                );
-            }
+            let outputs = service.apply(input.clone());
+            check_operator_step(&context, &before, &input, service.engine.live());
             outputs
         };
 

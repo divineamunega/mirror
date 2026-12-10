@@ -23,6 +23,7 @@ use mirror_core::link::{Link, LinkEvent};
 use mirror_core::live::{Background, Command, Live, Look, ReferenceLine, Rgb, Slide};
 use mirror_core::machine::{Millis, Named, StateMachine};
 use mirror_core::navigator::{LookupError, NavEffect, NavEvent, Navigator, RequestId};
+use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
 
 type Edge = (&'static str, &'static str, &'static str);
 
@@ -100,6 +101,13 @@ fn live_screen() {
                 Command::ToggleBlack,
                 Command::Restyle(warm),
                 Command::Restyle(Look::default()),
+                Command::Resize(SizeEvent::Choose(
+                    FrameSize::new(mirror_core::layout::Size {
+                        width: 1280,
+                        height: 720,
+                    })
+                    .unwrap(),
+                )),
             ]
         },
         |live, command| {
@@ -212,4 +220,23 @@ fn frame_pacing() {
         },
     );
     assert_matches_table::<Fade>(&observed);
+}
+
+#[test]
+fn output_size() {
+    let size = |width, height| FrameSize::new(mirror_core::layout::Size { width, height }).unwrap();
+    let observed = explore(
+        (OutputSize::default(), ()),
+        |_, ()| {
+            vec![
+                SizeEvent::DisplayFound(size(1366, 768)),
+                SizeEvent::DisplayFound(size(1920, 1080)),
+                SizeEvent::Choose(size(1280, 720)),
+                SizeEvent::Choose(size(2560, 1440)),
+                SizeEvent::MatchDisplay(size(1366, 768)),
+            ]
+        },
+        |output, event| (output.step(event), (), 0),
+    );
+    assert_matches_table::<OutputSize>(&observed);
 }
