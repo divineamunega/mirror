@@ -130,7 +130,9 @@ fn ci(root: &Path) -> Result<(), String> {
         "licences and advisories",
         &mut cargo(&["deny", "--locked", "check"]),
     )?;
-    step("unused dependencies", &mut cargo(&["machete"]))?;
+    // Called directly: some builds of cargo-machete read `cargo machete`'s
+    // subcommand name as a folder to scan.
+    step("unused dependencies", &mut tool("cargo-machete", &[]))?;
     step(
         "tests",
         &mut cargo(&[
