@@ -359,6 +359,8 @@ export component AppWindow inherits Window {
     // The display's size, or "" until it's known.
     in property <string> display-size;
     in property <[string]> size-presets;
+    // The smallest and largest sizes, for a custom size that's out of range.
+    in property <string> size-limits;
     // The preset in use, or -1.
     in property <int> size-preset-index: -1;
     // A size the operator typed, not a preset.
@@ -1012,7 +1014,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Text {
-                            text: root.custom-size-problem ? "640 × 360 to 7680 × 4320" : "Enter to use, Esc to cancel";
+                            text: root.custom-size-problem ? root.size-limits : "Enter to use, Esc to cancel";
                             color: root.custom-size-problem ? Palette.warn : Palette.muted;
                             font-size: 12px;
                             vertical-alignment: center;

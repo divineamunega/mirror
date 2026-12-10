@@ -269,6 +269,9 @@ fn run(args: &Args) -> Result<(), String> {
             let Some(window) = window.upgrade() else {
                 return;
             };
+            // `changed` handlers skip a property's first value, so the
+            // preview's first size is sent from here.
+            window.invoke_preview_resized();
             let Some(found) = primary_display(&window) else {
                 tracing::warn!("can't tell the display's size; sending the standard size");
                 return;
@@ -343,11 +346,6 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
             })
             .collect();
         window.set_backgrounds(ModelRc::new(VecModel::from(swatches)));
-        let presets: Vec<slint::SharedString> = FrameSize::PRESETS
-            .iter()
-            .map(|size| dimensions(*size).into())
-            .collect();
-        window.set_size_presets(ModelRc::new(VecModel::from(presets)));
         let look = app.shell.engine().live().look;
         window.set_scale(f32::from(look.scale.percent()));
         window.set_darken(f32::from(look.darken.percent()));
@@ -431,6 +429,19 @@ fn setup_size(
     handle: impl Fn(Input) + Clone + 'static,
     output: &Rc<Output>,
 ) {
+    let presets: Vec<slint::SharedString> = FrameSize::PRESETS
+        .iter()
+        .map(|size| dimensions(*size).into())
+        .collect();
+    window.set_size_presets(ModelRc::new(VecModel::from(presets)));
+    let (smallest, largest) = (FrameSize::SMALLEST, FrameSize::LARGEST);
+    window.set_size_limits(
+        format!(
+            "{} × {} to {} × {}",
+            smallest.width, smallest.height, largest.width, largest.height
+        )
+        .into(),
+    );
     window.on_choose_size({
         let handle = handle.clone();
         move |index| {
@@ -632,7 +643,7 @@ fn show_health(window: &AppWindow, health: &OutputHealth, name: &str) {
             Health::Sending,
             "Sending to OBS".to_owned(),
             format!(
-                "“{name}” · {}×{} · {receivers} {}",
+                "“{name}” · {} × {} · {receivers} {}",
                 size.width,
                 size.height,
                 if *receivers == 1 {

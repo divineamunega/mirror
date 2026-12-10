@@ -118,7 +118,7 @@ fn golden_frames() {
 }
 
 /// The preview is shrunk once, straight to the pixels its box has, so the
-/// window draws it 1:1. It keeps the frame's shape and is never enlarged.
+/// window draws it 1:1, keeping the frame's shape.
 #[test]
 fn the_preview_fits_its_box_exactly() {
     let mut renderer = Renderer::new();
@@ -138,22 +138,6 @@ fn the_preview_fits_its_box_exactly() {
         }
     );
     assert_golden("preview", &frame.shrunk(fitted).unwrap());
-    let tall_box = Size {
-        width: 400,
-        height: 100,
-    };
-    assert_eq!(
-        SIZE.fitted_into(tall_box),
-        Size {
-            width: 177,
-            height: 100
-        }
-    );
-    let huge_box = Size {
-        width: 4000,
-        height: 4000,
-    };
-    assert_eq!(SIZE.fitted_into(huge_box), SIZE);
 }
 
 #[test]

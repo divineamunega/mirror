@@ -19,8 +19,8 @@ its verses and carry on into the next or previous chapter, and across books.
 line ("John 3:16 KJV").
 
 **Live.** What OBS is showing right now: the screen, the look and the output
-size. Mirror
-saves it on every change, so a restart comes back showing the same thing.
+size. Mirror saves it on every change, so a restart comes back showing the
+same thing.
 
 **Screen.** One of three things:
 - **Showing:** a slide on the background.

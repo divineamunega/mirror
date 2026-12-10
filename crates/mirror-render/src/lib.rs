@@ -211,7 +211,7 @@ impl Renderer {
     /// Darkens the frame under where the text's glyphs fall, blurred.
     fn shadow(&mut self, buffer: &mut Buffer, pixmap: &mut Pixmap, origin: (i64, i64), blur: u32) {
         let mut mask = Mask::new(pixmap.width(), pixmap.height());
-        self.each_pixel(buffer, origin, mask.size, |index, coverage| {
+        self.each_pixel(buffer, origin, mask.size, u8::MAX, |index, coverage| {
             mask.cover(index, coverage);
         });
         mask.blur(blur);
@@ -274,26 +274,16 @@ impl Renderer {
             height: pixmap.height(),
         };
         let pixels = pixmap.pixels_mut();
-        self.each_pixel_with(buffer, origin, size, alpha, |index, coverage| {
+        self.each_pixel(buffer, origin, size, alpha, |index, coverage| {
             if let Some(pixel) = pixels.get_mut(index) {
                 *pixel = over(*pixel, colour, coverage);
             }
         });
     }
 
-    /// Calls `cover` with the index and coverage (out of 255) of every frame
-    /// pixel the text at `origin` touches.
+    /// Calls `cover` with the index and coverage (out of 255, `alpha` included)
+    /// of every frame pixel the text at `origin` touches.
     fn each_pixel(
-        &mut self,
-        buffer: &mut Buffer,
-        origin: (i64, i64),
-        frame: Size,
-        cover: impl FnMut(usize, u32),
-    ) {
-        self.each_pixel_with(buffer, origin, frame, u8::MAX, cover);
-    }
-
-    fn each_pixel_with(
         &mut self,
         buffer: &mut Buffer,
         origin: (i64, i64),
@@ -487,7 +477,8 @@ static LINEAR: LazyLock<[f32; 256]> = LazyLock::new(|| {
 static SRGB: LazyLock<Vec<u8>> = LazyLock::new(|| {
     (0..SRGB_STEPS)
         .map(|step| {
-            let linear = f32::from(u16::try_from(step).unwrap_or(u16::MAX)) / 4095.0;
+            let last = f32::from(u16::try_from(SRGB_STEPS - 1).unwrap_or(u16::MAX));
+            let linear = f32::from(u16::try_from(step).unwrap_or(u16::MAX)) / last;
             let value = if linear <= 0.003_130_8 {
                 linear * 12.92
             } else {
