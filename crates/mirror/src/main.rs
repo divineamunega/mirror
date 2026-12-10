@@ -50,7 +50,7 @@ Usage: mirror [options]
   --state <file>      where Mirror remembers what's live [default: <data>/live.json]
   --name <name>       the NDI source name OBS lists   [default: Mirror]
   --size <WxH>        the output frame size, as if picked in the window
-                      [default: the display's size, or what was last picked]
+                      [default: the monitor's size, or what was last picked]
   --help              show this
 
 <data> is %APPDATA%\\Mirror on Windows and ~/.local/share/mirror elsewhere.";
@@ -258,10 +258,10 @@ fn run(args: &Args) -> Result<(), String> {
     let app = Rc::new(RefCell::new(App {
         shell,
         chapter: None,
-        display: None,
+        monitor: None,
     }));
     setup(&window, &app, args, output);
-    // The display is only known once the window is open on it.
+    // The monitor is only known once the window is open on it.
     slint::Timer::single_shot(std::time::Duration::from_millis(100), {
         let app = app.clone();
         let window = window.as_weak();
@@ -272,19 +272,19 @@ fn run(args: &Args) -> Result<(), String> {
             // `changed` handlers skip a property's first value, so the
             // preview's first size is sent from here.
             window.invoke_preview_resized();
-            let Some(found) = primary_display(&window) else {
-                tracing::warn!("can't tell the display's size; sending the standard size");
+            let Some(found) = primary_monitor(&window) else {
+                tracing::warn!("can't tell the monitor's size; sending the standard size");
                 return;
             };
             tracing::info!(
                 width = found.size().width,
                 height = found.size().height,
-                "found the display"
+                "found the monitor"
             );
             let mut app = app.borrow_mut();
-            app.display = Some(found);
+            app.monitor = Some(found);
             app.shell
-                .handle(Input::Resize(SizeEvent::DisplayFound(found)));
+                .handle(Input::Resize(SizeEvent::MonitorFound(found)));
             present(&window, &mut app);
         }
     });
@@ -294,16 +294,16 @@ fn run(args: &Args) -> Result<(), String> {
 }
 
 /// The window's state that isn't the engine's: which chapter the verse list
-/// holds, and the primary display's size once it's known.
+/// holds, and the primary monitor's size once it's known.
 struct App {
     shell: Shell,
     chapter: Option<(Book, u16, String)>,
-    display: Option<FrameSize>,
+    monitor: Option<FrameSize>,
 }
 
-/// The primary display's resolution: OBS's default canvas size. Wayland
-/// doesn't say which display is primary, so it falls back to the window's.
-fn primary_display(window: &AppWindow) -> Option<FrameSize> {
+/// The primary monitor's resolution: OBS's default canvas size. Wayland
+/// doesn't say which monitor is primary, so it falls back to the window's.
+fn primary_monitor(window: &AppWindow) -> Option<FrameSize> {
     use slint::winit_030::{WinitWindowAccessor as _, winit};
     let size = window
         .window()
@@ -453,13 +453,13 @@ fn setup_size(
             }
         }
     });
-    window.on_match_display({
+    window.on_match_monitor({
         let handle = handle.clone();
         let app = app.clone();
         move || {
-            let display = app.borrow().display;
-            if let Some(display) = display {
-                handle(Input::Resize(SizeEvent::MatchDisplay(display)));
+            let monitor = app.borrow().monitor;
+            if let Some(monitor) = monitor {
+                handle(Input::Resize(SizeEvent::MatchMonitor(monitor)));
             }
         }
     });
@@ -534,7 +534,7 @@ fn present(window: &AppWindow, app: &mut App) {
         ),
     };
     window.set_on_air(on_air);
-    present_size(window, live.size, app.display);
+    present_size(window, live.size, app.monitor);
     window.set_on_air_detail(detail.into());
     window.set_save_problem(
         app.shell
@@ -590,24 +590,24 @@ fn present(window: &AppWindow, app: &mut App) {
 }
 
 /// Which output size is in use, and why.
-fn present_size(window: &AppWindow, size: OutputSize, display: Option<FrameSize>) {
+fn present_size(window: &AppWindow, size: OutputSize, monitor: Option<FrameSize>) {
     let frame = size.frame();
     window.set_output_size(dimensions(frame).into());
     window.set_output_size_reason(
         match size {
             OutputSize::Standard => "the standard size",
-            OutputSize::Display { .. } => "matches your display",
+            OutputSize::Monitor { .. } => "matches your monitor",
             OutputSize::Chosen { .. } => "set by you",
         }
         .into(),
     );
-    window.set_following_display(matches!(size, OutputSize::Display { .. }));
-    window.set_display_size(display.map(dimensions).unwrap_or_default().into());
+    window.set_following_monitor(matches!(size, OutputSize::Monitor { .. }));
+    window.set_monitor_size(monitor.map(dimensions).unwrap_or_default().into());
     let preset = match size {
         OutputSize::Standard | OutputSize::Chosen { .. } => FrameSize::PRESETS
             .iter()
             .position(|preset| *preset == frame),
-        OutputSize::Display { .. } => None,
+        OutputSize::Monitor { .. } => None,
     };
     window.set_size_preset_index(
         preset

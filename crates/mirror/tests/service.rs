@@ -25,7 +25,7 @@ use mirror_bible::Library;
 use mirror_core::engine::Input;
 use mirror_core::layout::Size;
 use mirror_core::live::{Live, Resume, Screen, Slide};
-use mirror_core::output_size::{FrameSize, SizeEvent};
+use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
 use mirror_ndi::{Ndi, Receiver};
 use mirror_render::Renderer;
 
@@ -112,6 +112,47 @@ fn a_restart_comes_back_showing_what_was_live() {
     assert_eq!(restarted.engine().navigator().version(), "KJV");
 }
 
+/// A `live.json` from before "follows the monitor" was renamed from `display`.
+const SAVED_AS_DISPLAY: &str = r#"{
+  "live": {
+    "revision": 7,
+    "screen": { "kind": "clear" },
+    "look": {
+      "scale": 100,
+      "reference": "shown",
+      "background": { "kind": "solid", "colour": [0, 0, 0] },
+      "darken": 0,
+      "text": [255, 255, 255]
+    },
+    "size": { "kind": "display", "size": { "width": 1366, "height": 768 } }
+  },
+  "version": "KJV"
+}"#;
+
+#[test]
+fn an_upgrade_keeps_the_size_that_followed_the_monitor() {
+    let folder = tempfile::tempdir().unwrap();
+    let state = folder.path().join("live.json");
+    std::fs::write(&state, SAVED_AS_DISPLAY).unwrap();
+
+    let shell = Shell::new(
+        bibles(folder.path()),
+        Store::new(state),
+        Box::new(|_: &Live| {}),
+    );
+
+    assert_eq!(
+        shell.engine().live().size,
+        OutputSize::Monitor {
+            size: FrameSize::new(Size {
+                width: 1366,
+                height: 768
+            })
+            .unwrap()
+        }
+    );
+}
+
 #[test]
 fn obs_receives_the_verse_the_operator_finds() {
     let ndi = match Ndi::load() {
@@ -134,7 +175,7 @@ fn obs_receives_the_verse_the_operator_finds() {
             },
         },
         Live {
-            size: mirror_core::output_size::OutputSize::Chosen {
+            size: OutputSize::Chosen {
                 size: FrameSize::new(SIZE).unwrap(),
             },
             ..Live::default()

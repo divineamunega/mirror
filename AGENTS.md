@@ -14,8 +14,9 @@ guides live in `docs/user/`; update them when the window or setup changes.
 - `crates/mirror-bible`: reads OpenLP `.sqlite` Bibles.
 - `crates/mirror-render`: draws frames with a bundled font. The only drawing code.
 - `crates/mirror-ndi`: loads the NDI runtime at run time. The only `unsafe`.
-- `crates/mirror`: the app. `shell.rs` runs the engine, `output.rs` is the
-  supervised NDI thread, `store.rs` saves what's live, `ui/main.slint` is the window.
+- `crates/mirror`: the app. `shell.rs` runs the engine, `pace.rs` paces and
+  fades frames for every output, `output.rs` is the supervised NDI thread,
+  `store.rs` saves what's live, `ui/main.slint` is the window.
 - `xtask`: `cargo xtask ci | diagrams | mutants`.
 - `bibles/`: the public-domain Bibles (KJV, ASV, WEB) shipped with the app.
 

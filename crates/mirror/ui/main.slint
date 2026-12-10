@@ -352,12 +352,12 @@ export component AppWindow inherits Window {
     in property <string> health-detail;
     in property <string> save-problem;
 
-    // The output size: what's in use and why ("matches your display").
+    // The output size: what's in use and why ("matches your monitor").
     in property <string> output-size: "1920 × 1080";
     in property <string> output-size-reason;
-    in property <bool> following-display;
-    // The display's size, or "" until it's known.
-    in property <string> display-size;
+    in property <bool> following-monitor;
+    // The monitor's size, or "" until it's known.
+    in property <string> monitor-size;
     in property <[string]> size-presets;
     // The smallest and largest sizes, for a custom size that's out of range.
     in property <string> size-limits;
@@ -391,7 +391,7 @@ export component AppWindow inherits Window {
     callback use-version(int);
     callback retry-output();
     callback choose-size(int);
-    callback match-display();
+    callback match-monitor();
     // Returns false if the size isn't one Mirror can send.
     callback custom-size(string, string) -> bool;
     callback preview-resized();
@@ -958,12 +958,12 @@ export component AppWindow inherits Window {
                                 background: Palette.raised;
                                 VerticalLayout {
                                     padding: 4px;
-                                    if root.display-size != "": MenuItem {
-                                        text: root.display-size;
-                                        note: "match your display";
-                                        checked: root.following-display;
+                                    if root.monitor-size != "": MenuItem {
+                                        text: root.monitor-size;
+                                        note: "match your monitor";
+                                        checked: root.following-monitor;
                                         picked => {
-                                            root.match-display();
+                                            root.match-monitor();
                                             root.refocus();
                                         }
                                     }
