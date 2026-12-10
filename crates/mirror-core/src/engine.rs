@@ -6,6 +6,7 @@ use crate::live::{Command, Live, LiveEffect, Look};
 use crate::navigator::{
     Chapter, ChapterWanted, LookupError, NavEffect, NavEvent, Navigator, RequestId,
 };
+use crate::output_size::SizeEvent;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Input {
@@ -17,6 +18,7 @@ pub enum Input {
     Clear,
     ToggleBlack,
     Restyle(Look),
+    Resize(SizeEvent),
     Found {
         request: RequestId,
         result: Result<Chapter, LookupError>,
@@ -78,6 +80,7 @@ impl Engine {
             Input::Clear => return Self::command(navigator, live, Command::Clear),
             Input::ToggleBlack => return Self::command(navigator, live, Command::ToggleBlack),
             Input::Restyle(look) => return Self::command(navigator, live, Command::Restyle(look)),
+            Input::Resize(event) => return Self::command(navigator, live, Command::Resize(event)),
         };
         let (navigator, nav_effects) = navigator.step(nav_event);
         let mut live = live;

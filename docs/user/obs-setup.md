@@ -44,12 +44,15 @@ Mirror's strip should now say **Sending to OBS** with 1 receiver.
 Text is sharpest when OBS shows Mirror's frames at their real size, with no
 scaling.
 
-1. Mirror sends 1920×1080 unless started with `--size`.
+1. Mirror sends frames the size of your display, which is also the size OBS
+   gives its canvas unless someone changed it. The **Output size** row in
+   Mirror's window shows the size in use and why: "matches your display" or
+   "set by you".
 2. In OBS, open **Settings → Video** and check **Base (Canvas) Resolution**.
-   - If it's **1920x1080**, you're done.
-   - If it's something else (laptops often use 1366x768), either change it to
-     1920x1080 — other scenes may need their images moved — or start Mirror
-     with the canvas size, for example `mirror --size 1366x768`.
+   - If it matches Mirror's output size, you're done.
+   - If not, click Mirror's **Output size** and pick the canvas size, or
+     **Custom…** and type it (Enter to use it). The change is immediate: OBS
+     keeps the source, and whatever is live stays live. Mirror remembers it.
 3. Judge sharpness in a full-size view: right-click the preview →
    **Fullscreen Projector**. The small preview inside OBS is always scaled
    down and looks soft.
@@ -67,8 +70,8 @@ Mirror's strip tells you if OBS is receiving. If it says it is, the source is
 probably hidden or below another source in the scene.
 
 **The text is blurry.**
-See step 4. Bandwidth must be Highest, and the canvas should match Mirror's
-size.
+See step 4. Bandwidth must be Highest, and Mirror's output size should match
+OBS's canvas.
 
 **After a crash or restart.**
 Mirror comes back showing what was live, and OBS reconnects to it on its own.

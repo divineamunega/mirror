@@ -18,11 +18,10 @@ use mirror_render::{BadSize, Frame, Renderer};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
-    /// The source name OBS lists.
+    /// The source name OBS lists. It never changes, so OBS never loses the source.
     pub name: String,
-    /// The size of the frames sent to OBS.
-    pub size: Size,
-    /// The size of the frames shown in the control window.
+    /// The pixels the window has for the preview, until it says otherwise.
+    /// Frames are drawn at the size each snapshot asks for.
     pub preview: Size,
 }
 
@@ -30,9 +29,10 @@ pub struct Config {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Health {
     Starting,
-    /// Sending frames; `receivers` is how many receivers (OBS) are watching.
+    /// Sending frames of `size`; `receivers` is how many receivers (OBS) are watching.
     Sending {
         receivers: u32,
+        size: Size,
     },
     /// Failed, and trying again shortly.
     Retrying {
@@ -48,7 +48,7 @@ pub enum Health {
 #[derive(Debug)]
 pub enum Report {
     Health(Health),
-    /// A shrunk copy of the frame OBS just received.
+    /// The frame OBS just received, shrunk to fit the preview's pixels.
     Preview(Frame),
 }
 
@@ -58,6 +58,8 @@ pub type Reports = Box<dyn FnMut(Report) + Send>;
 #[derive(Debug)]
 enum Message {
     Show(Live),
+    /// The window's preview now has this many pixels.
+    Preview(Size),
     Retry,
     Stop,
 }
@@ -92,8 +94,7 @@ pub struct Output {
 impl Output {
     /// Starts sending `live`. Fails only for a frame size that can't be drawn.
     pub fn spawn(config: Config, live: Live, reports: Reports) -> Result<Self, SpawnError> {
-        let first = Renderer::new().render(&live, config.size)?;
-        first.shrunk(config.preview)?;
+        let first = Renderer::new().render(&live, live.size.frame().size())?;
         let (inbox, messages) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("ndi output".to_owned())
@@ -112,6 +113,11 @@ impl Output {
     #[must_use]
     pub fn feed(&self) -> Feed {
         Feed(self.inbox.clone())
+    }
+
+    /// Shrinks the preview to fit this many pixels from now on.
+    pub fn preview(&self, pixels: Size) {
+        self.tell(Message::Preview(pixels));
     }
 
     /// Tries again after the operator has fixed what made the output unavailable.
@@ -177,6 +183,8 @@ fn supervise(
 /// One life of the output thread, from start until it's stopped (or panics).
 struct Run<'a> {
     config: &'a Config,
+    /// The pixels the window has for the preview.
+    preview: Size,
     clock: Instant,
     renderer: Renderer,
     link: Link,
@@ -193,11 +201,12 @@ struct Run<'a> {
 impl<'a> Run<'a> {
     fn new(config: &'a Config, live: &Live, fallback: &Frame, reports: &mut Reports) -> Self {
         let mut renderer = Renderer::new();
-        let frame = draw(&mut renderer, live, config.size, fallback);
+        let frame = draw(&mut renderer, live, fallback);
         let clock = Instant::now();
         let (fade, _first) = Fade::new(Millis(0));
         let mut run = Self {
             config,
+            preview: config.preview,
             clock,
             renderer,
             link: Link::default(),
@@ -243,11 +252,19 @@ impl<'a> Run<'a> {
                     }
                     *live = next;
                     self.from = self.shown.clone();
-                    self.to = draw(&mut self.renderer, live, self.config.size, &self.to);
+                    // A new size takes effect with this frame: the fade
+                    // can't blend sizes, so it cuts straight to it.
+                    self.to = draw(&mut self.renderer, live, &self.to);
                     let (fade, effect) = self.fade.step(FadeEvent::Changed(self.now()));
                     self.fade = fade;
                     if let Some(FadeEffect::SendFrame(progress)) = effect {
                         self.send(progress, reports);
+                    }
+                }
+                Ok(Message::Preview(pixels)) => {
+                    if pixels != self.preview {
+                        self.preview = pixels;
+                        self.report_preview(&self.shown, reports);
                     }
                 }
                 Ok(Message::Retry) => self.link_step(LinkEvent::Retry, ndi),
@@ -315,7 +332,7 @@ impl<'a> Run<'a> {
     fn send(&mut self, progress: Progress, reports: &mut Reports) {
         let frame = self.from.blend(&self.to, progress);
         if let Some(sender) = self.sender.as_mut()
-            && let Err(error) = sender.send(&frame.bgra(), self.config.size)
+            && let Err(error) = sender.send(&frame.bgra(), frame.size())
         {
             tracing::warn!(%error, "an NDI frame failed");
             self.sender = None;
@@ -329,13 +346,28 @@ impl<'a> Run<'a> {
         // A steady repeat is the same frame again; the window already has it.
         let repeat = progress == Progress::DONE && self.last_progress == Some(Progress::DONE);
         if !repeat {
-            match frame.shrunk(self.config.preview) {
-                Ok(preview) => reports(Report::Preview(preview)),
-                Err(error) => tracing::warn!(%error, "can't shrink the preview"),
-            }
+            self.report_preview(&frame, reports);
         }
         self.last_progress = Some(progress);
         self.shown = frame;
+    }
+
+    /// Shrinks `frame` once, straight to the preview's pixels, so the window
+    /// draws it 1:1.
+    fn report_preview(&self, frame: &Frame, reports: &mut Reports) {
+        let fitted = frame.size().fitted_into(self.preview);
+        if fitted.width == 0 || fitted.height == 0 {
+            return; // The window hasn't laid the preview out yet.
+        }
+        let preview = if fitted == frame.size() {
+            Ok(frame.clone())
+        } else {
+            frame.shrunk(fitted)
+        };
+        match preview {
+            Ok(preview) => reports(Report::Preview(preview)),
+            Err(error) => tracing::warn!(%error, "can't shrink the preview"),
+        }
     }
 
     fn report_health(&mut self, reports: &mut Reports) {
@@ -343,6 +375,7 @@ impl<'a> Run<'a> {
             Link::Starting { .. } => Health::Starting,
             Link::Running => Health::Sending {
                 receivers: self.sender.as_ref().map_or(0, Sender::connections),
+                size: self.to.size(),
             },
             Link::Backoff {
                 attempt, reason, ..
@@ -361,10 +394,13 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Draws `live`, keeping `previous` if it somehow can't (the size was checked at spawn).
-fn draw(renderer: &mut Renderer, live: &Live, size: Size, previous: &Frame) -> Frame {
-    renderer.render(live, size).unwrap_or_else(|error| {
-        tracing::error!(%error, "can't draw the snapshot; keeping the last frame");
-        previous.clone()
-    })
+/// Draws `live` at its size, keeping `previous` if it somehow can't (say, too
+/// little memory for a large frame).
+fn draw(renderer: &mut Renderer, live: &Live, previous: &Frame) -> Frame {
+    renderer
+        .render(live, live.size.frame().size())
+        .unwrap_or_else(|error| {
+            tracing::error!(%error, "can't draw the snapshot; keeping the last frame");
+            previous.clone()
+        })
 }

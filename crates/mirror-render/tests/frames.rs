@@ -117,6 +117,29 @@ fn golden_frames() {
     }
 }
 
+/// The preview is shrunk once, straight to the pixels its box has, so the
+/// window draws it 1:1, keeping the frame's shape.
+#[test]
+fn the_preview_fits_its_box_exactly() {
+    let mut renderer = Renderer::new();
+    let frame = renderer
+        .render(&showing("Jesus wept.", Look::default()), SIZE)
+        .unwrap();
+    let odd_box = Size {
+        width: 301,
+        height: 200,
+    };
+    let fitted = SIZE.fitted_into(odd_box);
+    assert_eq!(
+        fitted,
+        Size {
+            width: 301,
+            height: 169
+        }
+    );
+    assert_golden("preview", &frame.shrunk(fitted).unwrap());
+}
+
 #[test]
 fn crossfades_from_one_frame_to_the_next() {
     let mut renderer = Renderer::new();

@@ -13,15 +13,18 @@ stateDiagram-v2
     clear --> showing: show
     clear --> black: toggle black
     clear --> clear: restyle
+    clear --> clear: resize
     showing --> showing: show
     showing --> clear: clear
     showing --> black: toggle black
     showing --> showing: restyle
+    showing --> showing: resize
     black --> black: show
     black --> black: clear
     black --> clear: toggle black
     black --> showing: toggle black
     black --> black: restyle
+    black --> black: resize
 ```
 
 ## Navigator
@@ -90,4 +93,20 @@ stateDiagram-v2
     fading --> fading: changed
     fading --> fading: tick
     fading --> steady: tick
+```
+
+## Output size
+
+Follows the primary display until the operator picks a size, which always wins.
+
+```mermaid
+stateDiagram-v2
+    standard --> display: display found
+    standard --> display: match display
+    standard --> chosen: choose
+    display --> display: display found
+    display --> display: match display
+    display --> chosen: choose
+    chosen --> chosen: choose
+    chosen --> display: match display
 ```

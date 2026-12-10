@@ -223,6 +223,81 @@ component Switch inherits Rectangle {
     }
 }
 
+// One choice in a menu, with a mark on the one in use.
+component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    callback picked();
+    height: 32px;
+    border-radius: 6px;
+    background: touch.has-hover ? Palette.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.note == "" ? root.text : root.text + ", " + root.note;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.picked(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        Text {
+            width: 14px;
+            text: root.checked ? "✓" : "";
+            color: Palette.accent;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.text;
+            color: Palette.ink;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.note;
+            color: Palette.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+}
+
+// A number box for the custom output size.
+component NumberBox inherits Rectangle {
+    in property <string> label;
+    in-out property <string> text <=> input.text;
+    callback accepted();
+    width: 70px;
+    height: 28px;
+    border-radius: 7px;
+    background: Palette.raised;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Palette.accent : Palette.line;
+    input := TextInput {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: number;
+        color: Palette.ink;
+        selection-background-color: Palette.selected;
+        accessible-label: root.label;
+        accepted => { root.accepted(); }
+    }
+
+    public function focus-input() {
+        input.focus();
+        input.select-all();
+    }
+}
+
 // One row of the "Look" controls: a label, the control, and its value.
 component Setting inherits HorizontalLayout {
     in property <string> label;
@@ -277,6 +352,25 @@ export component AppWindow inherits Window {
     in property <string> health-detail;
     in property <string> save-problem;
 
+    // The output size: what's in use and why ("matches your display").
+    in property <string> output-size: "1920 × 1080";
+    in property <string> output-size-reason;
+    in property <bool> following-display;
+    // The display's size, or "" until it's known.
+    in property <string> display-size;
+    in property <[string]> size-presets;
+    // The smallest and largest sizes, for a custom size that's out of range.
+    in property <string> size-limits;
+    // The preset in use, or -1.
+    in property <int> size-preset-index: -1;
+    // A size the operator typed, not a preset.
+    in property <bool> size-is-custom;
+    property <bool> custom-size-open;
+    property <bool> custom-size-problem;
+    // The preview's pixels, so frames are shrunk once and drawn 1:1.
+    out property <int> preview-pixels-width: max(0, floor((preview-box.width - 4px) / 1phx));
+    out property <int> preview-pixels-height: max(0, floor((preview-box.height - 4px) / 1phx));
+
     // The look. Changed here, sent with restyle().
     in-out property <float> scale: 100;
     in-out property <float> darken: 0;
@@ -296,6 +390,11 @@ export component AppWindow inherits Window {
     callback restyle();
     callback use-version(int);
     callback retry-output();
+    callback choose-size(int);
+    callback match-display();
+    // Returns false if the size isn't one Mirror can send.
+    callback custom-size(string, string) -> bool;
+    callback preview-resized();
 
     property <length> row-height: 58px;
 
@@ -318,6 +417,12 @@ export component AppWindow inherits Window {
 
     changed cursor => {
         root.reveal();
+    }
+    changed preview-pixels-width => {
+        root.preview-resized();
+    }
+    changed preview-pixels-height => {
+        root.preview-resized();
     }
     changed chapter-title => {
         list.content-y = 0;
@@ -360,6 +465,11 @@ export component AppWindow inherits Window {
                     root.use-version(event.text.to-float() - 1);
                     return accept;
                 }
+            }
+            if (event.text == Key.Escape && root.custom-size-open) {
+                root.custom-size-open = false;
+                root.refocus();
+                return accept;
             }
             if (event.text == Key.Escape) {
                 search-box.text = "";
@@ -659,7 +769,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                Rectangle {
+                preview-box := Rectangle {
                     height: self.width * 9 / 16;
                     border-radius: 6px;
                     background: #000;
@@ -667,14 +777,16 @@ export component AppWindow inherits Window {
                     border-color: root.on-air == OnAir.showing ? Palette.tally : Palette.line;
                     animate border-color { duration: 150ms; easing: ease-out; }
                     clip: true;
+                    // Shrunk to exactly these pixels already: drawn 1:1,
+                    // centred on whole pixels, never rescaled.
                     Image {
-                        x: 2px;
-                        y: 2px;
-                        width: parent.width - 4px;
-                        height: parent.height - 4px;
+                        width: root.preview.width * 1phx;
+                        height: root.preview.height * 1phx;
+                        x: round((parent.width - self.width) / 2 / 1phx) * 1phx;
+                        y: round((parent.height - self.height) / 2 / 1phx) * 1phx;
                         source: root.preview;
-                        image-fit: contain;
-                        image-rendering: smooth;
+                        image-fit: fill;
+                        image-rendering: pixelated;
                         accessible-role: image;
                         accessible-label: "What OBS is receiving";
                     }
@@ -788,6 +900,126 @@ export component AppWindow inherits Window {
                                 root.restyle();
                                 root.refocus();
                             }
+                        }
+                    }
+                }
+
+                Setting {
+                    label: "Output size";
+                    value: "";
+                    if !root.custom-size-open: size-button := Rectangle {
+                        y: 3px;
+                        height: 28px;
+                        horizontal-stretch: 1;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        background: size-touch.has-hover ? Palette.hover : Palette.raised;
+                        animate background { duration: 150ms; easing: ease-out; }
+                        accessible-role: button;
+                        accessible-label: "Output size: " + root.output-size + ", " + root.output-size-reason;
+                        accessible-action-default => { size-menu.show(); }
+                        size-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { size-menu.show(); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Text {
+                                text: root.output-size;
+                                color: Palette.ink;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.output-size-reason;
+                                color: Palette.muted;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: "▾";
+                                color: Palette.muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                        size-menu := PopupWindow {
+                            x: 0;
+                            y: parent.height + 4px;
+                            width: parent.width;
+                            Rectangle {
+                                border-radius: 8px;
+                                border-width: 1px;
+                                border-color: Palette.line;
+                                background: Palette.raised;
+                                VerticalLayout {
+                                    padding: 4px;
+                                    if root.display-size != "": MenuItem {
+                                        text: root.display-size;
+                                        note: "match your display";
+                                        checked: root.following-display;
+                                        picked => {
+                                            root.match-display();
+                                            root.refocus();
+                                        }
+                                    }
+                                    for preset[index] in root.size-presets: MenuItem {
+                                        text: preset;
+                                        checked: index == root.size-preset-index;
+                                        picked => {
+                                            root.choose-size(index);
+                                            root.refocus();
+                                        }
+                                    }
+                                    MenuItem {
+                                        text: "Custom…";
+                                        checked: root.size-is-custom;
+                                        picked => {
+                                            root.custom-size-problem = false;
+                                            root.custom-size-open = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.custom-size-open: HorizontalLayout {
+                        y: 3px;
+                        height: 28px;
+                        spacing: 6px;
+                        horizontal-stretch: 1;
+                        custom-width := NumberBox {
+                            label: "Output width in pixels";
+                            accepted => { custom-height.focus-input(); }
+                            init => { self.focus-input(); }
+                        }
+                        Text {
+                            text: "×";
+                            color: Palette.muted;
+                            vertical-alignment: center;
+                        }
+                        custom-height := NumberBox {
+                            label: "Output height in pixels";
+                            accepted => {
+                                if (root.custom-size(custom-width.text, self.text)) {
+                                    root.custom-size-open = false;
+                                    root.refocus();
+                                } else {
+                                    root.custom-size-problem = true;
+                                }
+                            }
+                        }
+                        Text {
+                            text: root.custom-size-problem ? root.size-limits : "Enter to use, Esc to cancel";
+                            color: root.custom-size-problem ? Palette.warn : Palette.muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
                         }
                     }
                 }

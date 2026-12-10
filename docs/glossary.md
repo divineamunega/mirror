@@ -18,8 +18,9 @@ its verses and carry on into the next or previous chapter, and across books.
 **Slide.** One verse as it appears on screen: its text, and its reference
 line ("John 3:16 KJV").
 
-**Live.** What OBS is showing right now: the screen and the look. Mirror
-saves it on every change, so a restart comes back showing the same thing.
+**Live.** What OBS is showing right now: the screen, the look and the output
+size. Mirror saves it on every change, so a restart comes back showing the
+same thing.
 
 **Screen.** One of three things:
 - **Showing:** a slide on the background.
@@ -43,6 +44,11 @@ repeats the last frame slowly, which tells OBS the source is alive.
 
 **Output.** Where frames go: one NDI source, named "Mirror" unless started
 with `--name`.
+
+**Output size.** The size of the frames OBS receives, such as 1920×1080.
+It matches the primary display until the operator picks one (a preset or a
+custom size); a size the operator picks always wins. Text is sharpest when it
+matches OBS's canvas.
 
 **Link.** The output's connection to NDI. It retries on its own after a
 failure, forever; only a missing NDI runtime waits for the operator.

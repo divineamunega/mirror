@@ -107,10 +107,34 @@ pub struct Size {
 }
 
 impl Size {
-    pub const HD: Self = Self {
-        width: 1280,
-        height: 720,
-    };
+    /// The largest size with this one's shape that fits inside `bounds`,
+    /// never larger than this one: how big a preview of it can be.
+    #[must_use]
+    pub fn fitted_into(self, bounds: Self) -> Self {
+        let width = bounds.width.min(self.width);
+        let height = bounds.height.min(self.height);
+        if self.width == 0 || self.height == 0 {
+            return Self { width, height };
+        }
+        // Widths compared through cross-multiplication, so no rounding.
+        let (full_width, full_height) = (u64::from(self.width), u64::from(self.height));
+        let scaled = |length: u32, by: u64, over: u64| {
+            u32::try_from(u64::from(length) * by / over)
+                .unwrap_or(u32::MAX)
+                .max(1)
+        };
+        if u64::from(width) * full_height <= u64::from(height) * full_width {
+            Self {
+                width,
+                height: scaled(width, full_height, full_width),
+            }
+        } else {
+            Self {
+                width: scaled(height, full_width, full_height),
+                height,
+            }
+        }
+    }
 }
 
 /// A rectangle in frame pixels.
