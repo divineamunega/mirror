@@ -18,7 +18,7 @@ pub enum Outgoing<'a> {
 }
 
 /// Gets everything for the outputs, in order.
-pub type Publish = Box<dyn FnMut(Outgoing<'_>) + Send>;
+pub type ToOutputs = Box<dyn FnMut(Outgoing<'_>) + Send>;
 
 pub struct Shell {
     engine: Engine,
@@ -26,7 +26,7 @@ pub struct Shell {
     store: Store,
     saved: Saved,
     save_error: Option<SaveError>,
-    publish: Publish,
+    outputs: ToOutputs,
 }
 
 impl std::fmt::Debug for Shell {
@@ -42,7 +42,7 @@ impl Shell {
     /// Comes back showing whatever was live when Mirror last stopped, with
     /// the same setup. The outputs are started with [`Shell::engine`]'s.
     #[must_use]
-    pub fn new(library: Library, store: Store, publish: Publish) -> Self {
+    pub fn new(library: Library, store: Store, outputs: ToOutputs) -> Self {
         let saved = store.load();
         let versions = library.versions();
         let version = saved
@@ -58,7 +58,7 @@ impl Shell {
             store,
             saved,
             save_error: None,
-            publish,
+            outputs,
         }
     }
 
@@ -96,8 +96,8 @@ impl Shell {
                         request,
                         result: self.library.lookup(&version, book, chapter),
                     }),
-                    Output::Publish(live) => (self.publish)(Outgoing::Live(&live)),
-                    Output::Setup(setup) => (self.publish)(Outgoing::Setup(setup)),
+                    Output::Publish(live) => (self.outputs)(Outgoing::Live(&live)),
+                    Output::Setup(setup) => (self.outputs)(Outgoing::Setup(setup)),
                 }
             }
         }

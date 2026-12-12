@@ -64,7 +64,8 @@ only the operator switches it off.
 
 **Health.** The strip at the bottom right of the window that says, for
 each output that's on, whether it's getting through: OBS receiving, the
-display showing. Quiet when all is well, loud when one isn't.
+display showing. Quiet when all is well or an output is switched off, loud
+when one isn't getting through.
 
 **Tally.** The LIVE / BLACK / CLEAR badge showing what OBS is getting.
 

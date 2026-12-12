@@ -79,13 +79,7 @@ impl Engine {
     }
 
     #[must_use = "the next state replaces this one"]
-    pub fn step(self, input: Input) -> (Self, Vec<Output>) {
-        let Self {
-            navigator,
-            live,
-            setup,
-        } = self;
-        let mut outputs = Vec::new();
+    pub fn step(mut self, input: Input) -> (Self, Vec<Output>) {
         let nav_event = match input {
             Input::Search(query) => NavEvent::Search(query),
             Input::UseVersion(version) => NavEvent::UseVersion(version),
@@ -94,30 +88,19 @@ impl Engine {
             Input::Select(index) => NavEvent::Select(index),
             Input::Found { request, result } => NavEvent::Found { request, result },
             Input::Setup(event) => {
-                let next = setup.step(event);
-                let outputs = (next != setup).then_some(Output::Setup(next));
-                return (
-                    Self {
-                        navigator,
-                        live,
-                        setup: next,
-                    },
-                    outputs.into_iter().collect(),
-                );
+                let next = self.setup.step(event);
+                let changed = (next != self.setup).then_some(Output::Setup(next));
+                self.setup = next;
+                return (self, changed.into_iter().collect());
             }
-            Input::Clear => return Self::command(navigator, live, setup, Command::Clear),
-            Input::ToggleBlack => {
-                return Self::command(navigator, live, setup, Command::ToggleBlack);
-            }
-            Input::Restyle(look) => {
-                return Self::command(navigator, live, setup, Command::Restyle(look));
-            }
-            Input::Resize(event) => {
-                return Self::command(navigator, live, setup, Command::Resize(event));
-            }
+            Input::Clear => return self.command(Command::Clear),
+            Input::ToggleBlack => return self.command(Command::ToggleBlack),
+            Input::Restyle(look) => return self.command(Command::Restyle(look)),
+            Input::Resize(event) => return self.command(Command::Resize(event)),
         };
-        let (navigator, nav_effects) = navigator.step(nav_event);
-        let mut live = live;
+        let (navigator, nav_effects) = self.navigator.step(nav_event);
+        self.navigator = navigator;
+        let mut outputs = Vec::new();
         for effect in nav_effects {
             match effect {
                 NavEffect::Lookup {
@@ -132,42 +115,22 @@ impl Engine {
                     chapter,
                 }),
                 NavEffect::Present(slide) => {
-                    let (next, published) = live.step(Command::Show(slide));
-                    live = next;
-                    outputs.extend(
-                        published.map(|LiveEffect::Publish(snapshot)| Output::Publish(snapshot)),
-                    );
+                    let (engine, published) = self.command(Command::Show(slide));
+                    self = engine;
+                    outputs.extend(published);
                 }
             }
         }
-        (
-            Self {
-                navigator,
-                live,
-                setup,
-            },
-            outputs,
-        )
+        (self, outputs)
     }
 
-    fn command(
-        navigator: Navigator,
-        live: Live,
-        setup: Setup,
-        command: Command,
-    ) -> (Self, Vec<Output>) {
-        let (live, published) = live.step(command);
+    fn command(mut self, command: Command) -> (Self, Vec<Output>) {
+        let (live, published) = self.live.step(command);
+        self.live = live;
         let outputs = published
             .map(|LiveEffect::Publish(snapshot)| Output::Publish(snapshot))
             .into_iter()
             .collect();
-        (
-            Self {
-                navigator,
-                live,
-                setup,
-            },
-            outputs,
-        )
+        (self, outputs)
     }
 }

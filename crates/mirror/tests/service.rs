@@ -213,10 +213,7 @@ fn obs_receives_the_verse_the_operator_finds() {
         FrameSize::new(SIZE).unwrap(),
     )));
     shell.handle(Input::Search("ps 23".to_owned()));
-    let expected = Renderer::new()
-        .render(shell.engine().live(), SIZE)
-        .unwrap()
-        .bgra();
+    let expected = drawn(&shell, SIZE);
     receives(&mut obs, &expected, SIZE, "Psalm 23:1");
 
     assert!(
@@ -228,10 +225,7 @@ fn obs_receives_the_verse_the_operator_finds() {
     );
 
     shell.handle(Input::ToggleBlack);
-    let black = Renderer::new()
-        .render(shell.engine().live(), SIZE)
-        .unwrap()
-        .bgra();
+    let black = drawn(&shell, SIZE);
     receives(&mut obs, &black, SIZE, "black");
 
     // Picking a new size mid-service: the same source, still black, at the new size.
@@ -239,16 +233,10 @@ fn obs_receives_the_verse_the_operator_finds() {
         FrameSize::new(RESIZED).unwrap(),
     )));
     assert!(matches!(shell.engine().live().screen, Screen::Black { .. }));
-    let resized = Renderer::new()
-        .render(shell.engine().live(), RESIZED)
-        .unwrap()
-        .bgra();
+    let resized = drawn(&shell, RESIZED);
     receives(&mut obs, &resized, RESIZED, "black at the new size");
     shell.handle(Input::ToggleBlack);
-    let lifted = Renderer::new()
-        .render(shell.engine().live(), RESIZED)
-        .unwrap()
-        .bgra();
+    let lifted = drawn(&shell, RESIZED);
     receives(&mut obs, &lifted, RESIZED, "Psalm 23:1 at the new size");
 
     // Switched off, OBS gets nothing, though verses still go live.
@@ -268,10 +256,7 @@ fn obs_receives_the_verse_the_operator_finds() {
     // Back on: the same source, showing what went live while it was off.
     shell.handle(Input::Setup(SetupEvent::SwitchNdi(Switch::On)));
     let mut obs = Receiver::connect(ndi, &name, 10_000).expect("OBS finds the source again");
-    let psalm_23_2 = Renderer::new()
-        .render(shell.engine().live(), RESIZED)
-        .unwrap()
-        .bgra();
+    let psalm_23_2 = drawn(&shell, RESIZED);
     receives(
         &mut obs,
         &psalm_23_2,
@@ -279,6 +264,14 @@ fn obs_receives_the_verse_the_operator_finds() {
         "Psalm 23:2 after NDI came back",
     );
     drop(output);
+}
+
+/// What OBS should receive for what's live, at `size`.
+fn drawn(shell: &Shell, size: Size) -> Vec<u8> {
+    Renderer::new()
+        .render(shell.engine().live(), size)
+        .unwrap()
+        .bgra()
 }
 
 /// Whether the output reports a health matching `wanted` within 10 seconds.
