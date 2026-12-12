@@ -89,6 +89,7 @@ impl Feed {
         let message = match sent {
             Outgoing::Live(live) => Message::Show(live.clone()),
             Outgoing::Setup(setup) => Message::Switch(setup.ndi),
+            Outgoing::Display(_) => return,
         };
         if self.0.send(message).is_err() {
             tracing::error!("the output thread has gone");

@@ -1,8 +1,9 @@
 // The operator's control window. Typing always goes to the search box and
 // Up/Down always move between verses, whatever was clicked last. The preview
 // is the frame OBS is receiving. Output trouble takes over the status strip.
-// Setup (which outputs are on, the output size) sits behind its own tab, away
-// from the live controls, so it can't be hit by accident mid-service.
+// Setup (which outputs are on, the output size, the Display's monitor) sits
+// behind its own tab, away from the live controls, so it can't be hit by
+// accident mid-service. The Display itself is a second window, at the end.
 
 import { ListView } from "std-widgets.slint";
 
@@ -21,6 +22,14 @@ export enum Panel { chapter, welcome, no-bibles, problem }
 export struct VerseRow {
     number: string,
     text: string,
+}
+
+// A monitor the Display could fill. The operator's own is shown, greyed out.
+export struct MonitorRow {
+    label: string,
+    note: string,
+    yours: bool,
+    chosen: bool,
 }
 
 export struct Swatch {
@@ -289,21 +298,29 @@ component TabButton inherits Rectangle {
     }
 }
 
-// One choice in a menu, with a mark on the one in use.
+// One choice in a menu, with a mark on the one in use. A choice that can't
+// be picked is greyed out, and its note says why.
 component MenuItem inherits Rectangle {
     in property <string> text;
     in property <string> note;
     in property <bool> checked;
+    in property <bool> enabled: true;
     callback picked();
     height: 32px;
     border-radius: 6px;
-    background: touch.has-hover ? Palette.hover : transparent;
+    background: root.enabled && touch.has-hover ? Palette.hover : transparent;
     accessible-role: button;
     accessible-label: root.note == "" ? root.text : root.text + ", " + root.note;
     accessible-checked: root.checked;
-    accessible-action-default => { root.picked(); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.picked();
+        }
+    }
     touch := TouchArea {
-        mouse-cursor: pointer;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.picked(); }
     }
     HorizontalLayout {
@@ -319,7 +336,7 @@ component MenuItem inherits Rectangle {
         }
         Text {
             text: root.text;
-            color: Palette.ink;
+            color: root.enabled ? Palette.ink : Palette.muted;
             font-weight: 600;
             vertical-alignment: center;
         }
@@ -420,8 +437,18 @@ export component AppWindow inherits Window {
     in property <string> health-detail;
     in property <string> save-problem;
 
-    // Setup: which outputs are on. Changed here, sent with switch-ndi().
+    // Setup: which outputs are on. Changed here, sent with switch-ndi() and
+    // switch-display().
     in-out property <bool> ndi-on: true;
+    in-out property <bool> display-on: false;
+    // What the Display is doing, or why it's waiting.
+    in property <string> display-note;
+    // Switched on but not showing: the note is a warning.
+    in property <bool> display-waiting;
+    // Every monitor Mirror can see, and the one the operator picked.
+    in property <[MonitorRow]> monitors;
+    in property <string> monitor-label;
+    in property <string> monitor-note;
     // The NDI source name OBS lists.
     in property <string> ndi-name: "Mirror";
     property <SettingsTab> settings-tab: SettingsTab.look;
@@ -465,6 +492,8 @@ export component AppWindow inherits Window {
     callback use-version(int);
     callback retry-output();
     callback switch-ndi();
+    callback switch-display();
+    callback choose-monitor(int);
     callback choose-size(int);
     callback match-monitor();
     // Returns false if the size isn't one Mirror can send.
@@ -1196,6 +1225,108 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                        Setting {
+                            label: "Display";
+                            value: root.display-on ? "On" : "Off";
+                            HorizontalLayout {
+                                spacing: 12px;
+                                horizontal-stretch: 1;
+                                Switch {
+                                    y: 6px;
+                                    label: "Show live full screen on a monitor";
+                                    on <=> root.display-on;
+                                    toggled => { root.switch-display(); }
+                                }
+                                Text {
+                                    text: root.display-note;
+                                    color: root.display-waiting ? Palette.warn : Palette.muted;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Setting {
+                            label: "Monitor";
+                            value: "";
+                            // Mirror never picks a monitor, and never the
+                            // operator's: with one, there's nothing to pick.
+                            if root.monitors.length < 2: Text {
+                                text: "Connect a second display and set it to Extend";
+                                color: Palette.muted;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            if root.monitors.length >= 2: Rectangle {
+                                y: 3px;
+                                height: 28px;
+                                horizontal-stretch: 1;
+                                border-radius: 7px;
+                                border-width: 1px;
+                                border-color: Palette.line;
+                                background: monitor-touch.has-hover ? Palette.hover : Palette.raised;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                accessible-role: button;
+                                accessible-label: root.monitor-label == "" ? "Pick the Display's monitor"
+                                    : "Display's monitor: " + root.monitor-label + ", " + root.monitor-note;
+                                accessible-action-default => { monitor-menu.show(); }
+                                monitor-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { monitor-menu.show(); }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: root.monitor-label == "" ? "Pick a monitor" : root.monitor-label;
+                                        color: root.monitor-label == "" ? Palette.ink-2 : Palette.ink;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.monitor-note;
+                                        color: Palette.muted;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: "▾";
+                                        color: Palette.muted;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                monitor-menu := PopupWindow {
+                                    x: 0;
+                                    y: parent.height + 4px;
+                                    width: parent.width;
+                                    Rectangle {
+                                        border-radius: 8px;
+                                        border-width: 1px;
+                                        border-color: Palette.line;
+                                        background: Palette.raised;
+                                        VerticalLayout {
+                                            padding: 4px;
+                                            for monitor[index] in root.monitors: MenuItem {
+                                                text: monitor.label;
+                                                note: monitor.note;
+                                                checked: monitor.chosen;
+                                                enabled: !monitor.yours;
+                                                picked => {
+                                                    root.choose-monitor(index);
+                                                    root.refocus();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1268,5 +1399,27 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+}
+
+// The Display: live, filling a monitor edge to edge, drawn at that monitor's
+// resolution so it shows 1:1. Mirror opens it full screen on the monitor the
+// operator picked. It has nothing to click.
+export component DisplayWindow inherits Window {
+    title: "Mirror Display";
+    no-frame: true;
+    background: #000;
+    preferred-width: 640px;
+    preferred-height: 360px;
+    in property <image> frame;
+    Image {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        source: root.frame;
+        image-fit: fill;
+        accessible-role: image;
+        accessible-label: "What's live";
     }
 }

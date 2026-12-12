@@ -2,7 +2,7 @@
 //! output sends them over the real NDI runtime, and a receiver (standing in
 //! for OBS) gets the frames. Switching NDI off takes the source away from
 //! OBS, and back on brings it back. Restarting Mirror brings back what was
-//! live, on the outputs that were on.
+//! live, on the outputs that were on, with the Display's monitor.
 //!
 //! The NDI test needs the runtime: CI sets `MIRROR_REQUIRE_NDI=1` where it's
 //! installed, so a missing runtime there fails instead of skipping.
@@ -24,6 +24,7 @@ use mirror::output::{Config, Health, Output, Report};
 use mirror::shell::{Outgoing, Shell};
 use mirror::store::Store;
 use mirror_bible::Library;
+use mirror_core::display::MonitorId;
 use mirror_core::engine::Input;
 use mirror_core::layout::Size;
 use mirror_core::live::{Live, Resume, Screen, Slide};
@@ -73,6 +74,11 @@ fn showing(label: &str, text: &str) -> Screen {
 
 #[test]
 fn a_restart_comes_back_showing_what_was_live() {
+    let projector = MonitorId {
+        name: "HDMI-1".to_owned(),
+        x: 1920,
+        y: 0,
+    };
     let folder = tempfile::tempdir().unwrap();
     let state = folder.path().join("state").join("live.json");
     let published = Arc::new(Mutex::new(Vec::<Live>::new()));
@@ -82,7 +88,8 @@ fn a_restart_comes_back_showing_what_was_live() {
         let setups = setups.clone();
         Box::new(move |sent: Outgoing<'_>| match sent {
             Outgoing::Live(live) => published.lock().unwrap().push(live.clone()),
-            Outgoing::Setup(setup) => setups.lock().unwrap().push(setup),
+            Outgoing::Setup(setup) => setups.lock().unwrap().push(setup.clone()),
+            Outgoing::Display(_) => {}
         })
     };
 
@@ -91,10 +98,30 @@ fn a_restart_comes_back_showing_what_was_live() {
     shell.handle(Input::Next);
     shell.handle(Input::ToggleBlack);
     shell.handle(Input::Setup(SetupEvent::SwitchNdi(Switch::Off)));
+    shell.handle(Input::Setup(SetupEvent::SwitchDisplay(Switch::On)));
+    shell.handle(Input::Setup(SetupEvent::ChooseMonitor(projector.clone())));
     let before = shell.engine().live().clone();
     drop(shell);
 
-    assert_eq!(*setups.lock().unwrap(), [Setup { ndi: Switch::Off }]);
+    let only_display = Setup {
+        ndi: Switch::Off,
+        display: Switch::On,
+        monitor: None,
+    };
+    assert_eq!(
+        *setups.lock().unwrap(),
+        [
+            Setup {
+                display: Switch::Off,
+                ..only_display.clone()
+            },
+            only_display.clone(),
+            Setup {
+                monitor: Some(projector.clone()),
+                ..only_display
+            },
+        ]
+    );
 
     let screens: Vec<Screen> = published
         .lock()
@@ -126,6 +153,8 @@ fn a_restart_comes_back_showing_what_was_live() {
     let restarted = Shell::new(reopened, Store::new(state), Box::new(|_: Outgoing<'_>| {}));
     assert_eq!(restarted.engine().live(), &before);
     assert_eq!(restarted.engine().setup().ndi, Switch::Off);
+    assert_eq!(restarted.engine().setup().display, Switch::On);
+    assert_eq!(restarted.engine().display().chosen(), Some(&projector));
     assert_eq!(restarted.engine().navigator().version(), "KJV");
 }
 
@@ -158,7 +187,9 @@ fn an_upgrade_keeps_the_size_that_followed_the_monitor() {
         Box::new(|_: Outgoing<'_>| {}),
     );
 
-    assert_eq!(shell.engine().setup().ndi, Switch::On);
+    // Saves from before the Display have it switched off, with no monitor.
+    assert_eq!(shell.engine().setup(), &Setup::default());
+    assert_eq!(shell.engine().setup().display, Switch::Off);
     assert_eq!(
         shell.engine().live().size,
         OutputSize::Monitor {

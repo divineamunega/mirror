@@ -118,12 +118,44 @@ stateDiagram-v2
 
 ## Setup
 
-Which outputs are on. Saved apart from live, and never changes what's on screen.
+Which outputs are on, and the Display's monitor. Saved apart from live, and never changes what's on screen.
 
 ```mermaid
 stateDiagram-v2
-    state "ndi off" as ndi_off
-    state "ndi on" as ndi_on
-    ndi_on --> ndi_off: switch ndi
-    ndi_off --> ndi_on: switch ndi
+    state "display only" as display_only
+    state "ndi only" as ndi_only
+    ndi_only --> neither: switch ndi
+    neither --> ndi_only: switch ndi
+    display_only --> both: switch ndi
+    both --> display_only: switch ndi
+    ndi_only --> both: switch display
+    both --> ndi_only: switch display
+    neither --> display_only: switch display
+    display_only --> neither: switch display
+    ndi_only --> ndi_only: choose monitor
+    display_only --> display_only: choose monitor
+    both --> both: choose monitor
+    neither --> neither: choose monitor
+```
+
+## Display
+
+Fills the monitor the operator picked, never their own: it waits while that monitor is missing or Mirror's window is on it.
+
+```mermaid
+stateDiagram-v2
+    off --> waiting: switch on
+    off --> showing: switch on
+    off --> off: choose
+    off --> off: monitors
+    waiting --> off: switch off
+    waiting --> waiting: choose
+    waiting --> showing: choose
+    waiting --> waiting: monitors
+    waiting --> showing: monitors
+    showing --> off: switch off
+    showing --> showing: choose
+    showing --> waiting: choose
+    showing --> showing: monitors
+    showing --> waiting: monitors
 ```

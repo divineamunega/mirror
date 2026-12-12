@@ -1,7 +1,8 @@
 //! The operator's side of Mirror as one pure value: the navigator feeds the
-//! live screen. The shell turns operator input and lookup replies into
+//! live screen, and the setup decides where the Display goes. The shell turns operator input and lookup replies into
 //! [`Input`]s and carries out the [`Output`]s.
 
+use crate::display::{Display, DisplayEffect, DisplayEvent, Monitors};
 use crate::live::{Command, Live, LiveEffect, Look};
 use crate::navigator::{
     Chapter, ChapterWanted, LookupError, NavEffect, NavEvent, Navigator, RequestId,
@@ -20,8 +21,12 @@ pub enum Input {
     ToggleBlack,
     Restyle(Look),
     Resize(SizeEvent),
-    /// Switches an output on or off. Live stays as it is.
+    /// Switches an output on or off, or picks the Display's monitor. Live
+    /// stays as it is.
     Setup(SetupEvent),
+    /// The shell saw the monitors change, or Mirror's window move between
+    /// them. Live stays as it is.
+    Monitors(Monitors),
     Found {
         request: RequestId,
         result: Result<Chapter, LookupError>,
@@ -42,6 +47,8 @@ pub enum Output {
     Publish(Live),
     /// Save this setup and switch the outputs to match.
     Setup(Setup),
+    /// Show the Display on a monitor, or take it away.
+    Display(DisplayEffect),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,18 +56,26 @@ pub struct Engine {
     navigator: Navigator,
     live: Live,
     setup: Setup,
+    display: Display,
 }
 
 impl Engine {
     /// Starts from a saved live snapshot and setup (or the defaults), so a
-    /// restart comes back showing what was live, on the same outputs.
+    /// restart comes back showing what was live, on the same outputs. The
+    /// Display waits until the shell reports the monitors.
     #[must_use]
     pub fn new(live: Live, setup: Setup, version: String) -> Self {
         Self {
             navigator: Navigator::new(version),
             live,
+            display: Display::new(setup.display, setup.monitor.clone()),
             setup,
         }
+    }
+
+    #[must_use]
+    pub fn display(&self) -> &Display {
+        &self.display
     }
 
     #[must_use]
@@ -87,11 +102,10 @@ impl Engine {
             Input::Previous => NavEvent::Previous,
             Input::Select(index) => NavEvent::Select(index),
             Input::Found { request, result } => NavEvent::Found { request, result },
-            Input::Setup(event) => {
-                let next = self.setup.step(event);
-                let changed = (next != self.setup).then_some(Output::Setup(next));
-                self.setup = next;
-                return (self, changed.into_iter().collect());
+            Input::Setup(event) => return self.set_up(event),
+            Input::Monitors(monitors) => {
+                let effect = self.display_step(DisplayEvent::Monitors(monitors));
+                return (self, effect.into_iter().collect());
             }
             Input::Clear => return self.command(Command::Clear),
             Input::ToggleBlack => return self.command(Command::ToggleBlack),
@@ -122,6 +136,30 @@ impl Engine {
             }
         }
         (self, outputs)
+    }
+
+    fn set_up(mut self, event: SetupEvent) -> (Self, Vec<Output>) {
+        let display = match &event {
+            SetupEvent::SwitchNdi(_) => None,
+            SetupEvent::SwitchDisplay(switch) => Some(DisplayEvent::Switch(*switch)),
+            SetupEvent::ChooseMonitor(monitor) => Some(DisplayEvent::Choose(monitor.clone())),
+        };
+        let next = self.setup.clone().step(event);
+        let mut outputs = Vec::new();
+        if next != self.setup {
+            outputs.push(Output::Setup(next.clone()));
+        }
+        self.setup = next;
+        if let Some(event) = display {
+            outputs.extend(self.display_step(event));
+        }
+        (self, outputs)
+    }
+
+    fn display_step(&mut self, event: DisplayEvent) -> Option<Output> {
+        let (display, effect) = self.display.clone().step(event);
+        self.display = display;
+        effect.map(Output::Display)
     }
 
     fn command(mut self, command: Command) -> (Self, Vec<Output>) {

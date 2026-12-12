@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
 
+use mirror_core::display::Display;
 use mirror_core::fade::Fade;
 use mirror_core::link::Link;
 use mirror_core::live::Live;
@@ -319,6 +320,7 @@ fn diagrams() -> String {
     diagram::<Fade>(&mut text);
     diagram::<OutputSize>(&mut text);
     diagram::<Setup>(&mut text);
+    diagram::<Display>(&mut text);
     text
 }
 

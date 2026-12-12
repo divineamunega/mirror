@@ -14,6 +14,10 @@
 //! - every frame size is even, as NDI and OBS need
 //! - switching an output on or off never changes or publishes what's live
 //! - a restart comes back with the outputs switched as they were
+//! - the Display is never on the operator's monitor, or one that isn't connected
+//! - the Display shows whenever it's on and its monitor is connected and free,
+//!   including when that monitor comes back
+//! - monitors coming and going never change or publish what's live
 
 #![allow(
     clippy::expect_used,
@@ -26,7 +30,9 @@
 mod support;
 
 use mirror_core::book::Book;
+use mirror_core::display::{DisplayEffect, Monitor, MonitorId, Monitors};
 use mirror_core::engine::{Engine, Input, Output};
+use mirror_core::layout::Size;
 use mirror_core::live::{Background, Live, Look, ReferenceLine, Rgb, Screen};
 use mirror_core::navigator::{ChapterWanted, LookupError, RequestId};
 use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
@@ -38,6 +44,23 @@ const QUERIES: &[&str] = &[
     "jn 3 1", "jn 3 4", "gen 1", "gen 2 2", "ex 1 2", "rev 22 2", "jn 9", "nope",
 ];
 const STEPS_PER_SEED: usize = 400;
+/// Every monitor a church might plug in, by name; two share a name, as two
+/// identical projectors do, and are told apart by position.
+const MONITORS: &[(&str, i32)] = &[
+    ("eDP-1", 0),
+    ("HDMI-1", 1920),
+    ("HDMI-1", -1920),
+    ("DP-2", 3840),
+];
+
+fn monitor_id(index: usize) -> MonitorId {
+    let (name, x) = MONITORS[index];
+    MonitorId {
+        name: name.to_owned(),
+        x,
+        y: 0,
+    }
+}
 
 struct Lookup {
     request: RequestId,
@@ -54,6 +77,10 @@ struct Service {
     /// The last setup the shell was given, as JSON.
     saved_setup: Option<String>,
     latest_request: RequestId,
+    /// What the shell sees: the monitors, and the one Mirror's window is on.
+    monitors: Monitors,
+    /// The monitor the Display's window fills, as the shell was told.
+    shown: Option<Monitor>,
 }
 
 impl Service {
@@ -70,7 +97,15 @@ impl Service {
             saved,
             saved_setup,
             latest_request: RequestId(0),
+            monitors: Monitors::default(),
+            shown: None,
         }
+    }
+
+    /// The shell tells a new engine about the monitors as soon as it starts.
+    fn see(&mut self, monitors: Monitors) -> Vec<Output> {
+        self.monitors = monitors.clone();
+        self.apply(Input::Monitors(monitors))
     }
 
     fn apply(&mut self, input: Input) -> Vec<Output> {
@@ -100,14 +135,42 @@ impl Service {
                 Output::Setup(setup) => {
                     self.saved_setup = Some(serde_json::to_string(setup).unwrap());
                 }
+                Output::Display(DisplayEffect::Show(monitor)) => self.shown = Some(monitor.clone()),
+                Output::Display(DisplayEffect::Hide) => self.shown = None,
             }
         }
         outputs
     }
 }
 
+/// Monitors plugged in and pulled out, rearranged, and Mirror's own window
+/// dragged between them (or on one Mirror can't name).
+fn arrangement(rng: &mut ChaCha8Rng) -> Monitors {
+    let mut all = Vec::new();
+    for index in 0..MONITORS.len() {
+        if rng.random_bool(0.4) {
+            continue;
+        }
+        let (width, height) = if rng.random_bool(0.8) {
+            (1920, 1080)
+        } else {
+            (1024, 768)
+        };
+        all.push(Monitor {
+            id: monitor_id(index),
+            size: Size { width, height },
+        });
+    }
+    let operator = if all.is_empty() || rng.random_bool(0.1) {
+        None
+    } else {
+        Some(all[rng.random_range(0..all.len())].id.clone())
+    };
+    Monitors { all, operator }
+}
+
 fn operator_input(rng: &mut ChaCha8Rng) -> Input {
-    match rng.random_range(0..11) {
+    match rng.random_range(0..13) {
         0 | 1 => Input::Search(QUERIES[rng.random_range(0..QUERIES.len())].to_owned()),
         2 | 3 => Input::Next,
         4 => Input::Previous,
@@ -119,7 +182,7 @@ fn operator_input(rng: &mut ChaCha8Rng) -> Input {
                 FrameSize::PRESETS[rng.random_range(0..FrameSize::PRESETS.len())]
             } else {
                 // Any size at all, as typed or as an odd monitor reports it.
-                FrameSize::new(mirror_core::layout::Size {
+                FrameSize::new(Size {
                     width: rng.random_range(640..=7680),
                     height: rng.random_range(360..=4320),
                 })
@@ -136,6 +199,14 @@ fn operator_input(rng: &mut ChaCha8Rng) -> Input {
         } else {
             Switch::Off
         })),
+        10 => Input::Setup(SetupEvent::SwitchDisplay(if rng.random_bool(0.5) {
+            Switch::On
+        } else {
+            Switch::Off
+        })),
+        11 => Input::Setup(SetupEvent::ChooseMonitor(monitor_id(
+            rng.random_range(0..MONITORS.len()),
+        ))),
         _ => {
             if rng.random_bool(0.5) {
                 Input::UseVersion(["KJV", "WEB"][rng.random_range(0..2)].to_owned())
@@ -160,13 +231,13 @@ fn check_operator_step(
     after: &Live,
     outputs: &[Output],
 ) {
-    if let Input::Setup(_) = input {
-        assert_eq!(after, before, "{context}: switching an output changed live");
+    if let Input::Setup(_) | Input::Monitors(_) = input {
+        assert_eq!(after, before, "{context}: {input:?} changed live");
         assert!(
             !outputs
                 .iter()
                 .any(|output| matches!(output, Output::Publish(_))),
-            "{context}: switching an output published live"
+            "{context}: {input:?} published live"
         );
     }
     if matches!(before.screen, Screen::Black { .. }) && *input != Input::ToggleBlack {
@@ -195,6 +266,85 @@ fn check_operator_step(
     }
 }
 
+/// Where the Display must be, worked out from what the operator chose and
+/// what the shell sees: the chosen monitor, found by name and position (or
+/// by name alone, if it moved and no other has that name), unless it's the
+/// one Mirror's own window is on.
+fn display_place(setup: &Setup, monitors: &Monitors) -> Option<Monitor> {
+    if setup.display == Switch::Off {
+        return None;
+    }
+    let chosen = setup.monitor.as_ref()?;
+    let same_name: Vec<&Monitor> = monitors
+        .all
+        .iter()
+        .filter(|monitor| monitor.id.name == chosen.name)
+        .collect();
+    let found = monitors
+        .all
+        .iter()
+        .find(|monitor| monitor.id == *chosen)
+        .or(match same_name.as_slice() {
+            [only] => Some(*only),
+            _ => None,
+        })?;
+    let operator = monitors.operator.as_ref()?;
+    (*operator != found.id).then(|| found.clone())
+}
+
+fn check_display(context: &str, service: &Service) {
+    if let Some(shown) = &service.shown {
+        assert!(
+            service.monitors.all.contains(shown),
+            "{context}: the Display is on a monitor that isn't connected: {shown:?}"
+        );
+        assert_ne!(
+            service.monitors.operator.as_ref(),
+            Some(&shown.id),
+            "{context}: the Display is on the operator's monitor"
+        );
+        assert!(
+            service.monitors.operator.is_some(),
+            "{context}: the Display showed without knowing the operator's monitor"
+        );
+    }
+    assert_eq!(
+        service.shown,
+        display_place(service.engine.setup(), &service.monitors),
+        "{context}: the Display isn't where it should be"
+    );
+}
+
+/// The process dies: lookups in flight are lost, and the Display's window
+/// goes with it. The new one starts from what was saved, and sees the same
+/// monitors.
+fn restart(context: &str, crashed: &Service) -> Service {
+    let mut service = Service::start(crashed.saved.clone(), crashed.saved_setup.clone());
+    let expected = service
+        .saved
+        .as_deref()
+        .map_or_else(Live::default, |json| serde_json::from_str(json).unwrap());
+    assert_eq!(
+        service.engine.live(),
+        &expected,
+        "{context}: restart lost the screen"
+    );
+    assert_eq!(
+        service.engine.setup(),
+        crashed.engine.setup(),
+        "{context}: restart lost the setup"
+    );
+    let outputs = service.see(crashed.monitors.clone());
+    assert!(
+        !outputs
+            .iter()
+            .any(|output| matches!(output, Output::Publish(_))),
+        "{context}: seeing the monitors published live"
+    );
+    check_display(context, &service);
+    service
+}
+
 fn run(seed: u64) {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let mut service = Service::start(None, None);
@@ -206,23 +356,7 @@ fn run(seed: u64) {
         let roll = rng.random_range(0..100);
 
         let outputs = if roll < 3 {
-            // Crash: the process dies, lookups in flight are lost.
-            let setup = *service.engine.setup();
-            service = Service::start(service.saved.clone(), service.saved_setup.clone());
-            let expected = service
-                .saved
-                .as_deref()
-                .map_or_else(Live::default, |json| serde_json::from_str(json).unwrap());
-            assert_eq!(
-                service.engine.live(),
-                &expected,
-                "{context}: restart lost the screen"
-            );
-            assert_eq!(
-                service.engine.setup(),
-                &setup,
-                "{context}: restart lost the setup"
-            );
+            service = restart(&context, &service);
             continue;
         } else if roll < 45 && !service.pending.is_empty() {
             // A lookup finishes, in any order; a few fail or vanish.
@@ -251,6 +385,14 @@ fn run(seed: u64) {
                 );
             }
             outputs
+        } else if roll < 52 {
+            // Monitors come and go, and the operator moves Mirror's window.
+            let monitors = arrangement(&mut rng);
+            let input = Input::Monitors(monitors.clone());
+            service.monitors = monitors;
+            let outputs = service.apply(input.clone());
+            check_operator_step(&context, &before, &input, service.engine.live(), &outputs);
+            outputs
         } else {
             let input = operator_input(&mut rng);
             let outputs = service.apply(input.clone());
@@ -272,6 +414,7 @@ fn run(seed: u64) {
                 );
             }
         }
+        check_display(&context, &service);
         if let Screen::Showing { slide } = &service.engine.live().screen {
             let version = slide.text.split(' ').next().unwrap_or_default();
             assert!(
