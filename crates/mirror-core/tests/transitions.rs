@@ -18,6 +18,7 @@ mod support;
 use std::collections::{BTreeSet, VecDeque};
 use std::fmt::Debug;
 
+use mirror_core::display::{Display, DisplayEvent, Monitor, MonitorId, Monitors};
 use mirror_core::fade::{Fade, FadeEvent};
 use mirror_core::link::{Link, LinkEvent};
 use mirror_core::live::{Background, Command, Live, Look, ReferenceLine, Rgb, Slide};
@@ -252,9 +253,69 @@ fn setup() {
             vec![
                 SetupEvent::SwitchNdi(Switch::Off),
                 SetupEvent::SwitchNdi(Switch::On),
+                SetupEvent::SwitchDisplay(Switch::On),
+                SetupEvent::SwitchDisplay(Switch::Off),
+                SetupEvent::ChooseMonitor(id("HDMI-1", 1920)),
+                SetupEvent::ChooseMonitor(id("DP-2", 3840)),
             ]
         },
         |setup, event| (setup.step(event), (), 0),
     );
     assert_matches_table::<Setup>(&observed);
+}
+
+fn id(name: &str, x: i32) -> MonitorId {
+    MonitorId {
+        name: name.to_owned(),
+        x,
+        y: 0,
+    }
+}
+
+#[test]
+fn display() {
+    let monitor = |name: &str, x: i32, width: u32| Monitor {
+        id: id(name, x),
+        size: mirror_core::layout::Size {
+            width,
+            height: 1080,
+        },
+    };
+    let laptop = monitor("eDP-1", 0, 1920);
+    let projector = monitor("HDMI-1", 1920, 1920);
+    // The same projector, moved to the other side and set to a lower resolution.
+    let moved = monitor("HDMI-1", -1280, 1280);
+    let stage = monitor("DP-2", 3840, 1920);
+    let seen = |all: &[&Monitor], operator: Option<&Monitor>| {
+        DisplayEvent::Monitors(Monitors {
+            all: all.iter().map(|monitor| (*monitor).clone()).collect(),
+            operator: operator.map(|monitor| monitor.id.clone()),
+        })
+    };
+    let observed = explore(
+        (Display::new(Switch::Off, None), ()),
+        |_, ()| {
+            vec![
+                DisplayEvent::Switch(Switch::On),
+                DisplayEvent::Switch(Switch::Off),
+                DisplayEvent::Choose(projector.id.clone()),
+                DisplayEvent::Choose(stage.id.clone()),
+                DisplayEvent::Choose(laptop.id.clone()),
+                DisplayEvent::Choose(id("DP-3", 5760)),
+                seen(&[&laptop], Some(&laptop)),
+                seen(&[&laptop, &projector], Some(&laptop)),
+                seen(&[&laptop, &projector, &stage], Some(&laptop)),
+                // The operator dragged Mirror's window onto the projector.
+                seen(&[&laptop, &projector], Some(&projector)),
+                seen(&[&laptop, &moved], Some(&laptop)),
+                // Mirror can't tell which monitor its window is on.
+                seen(&[&laptop, &projector], None),
+            ]
+        },
+        |display, event| {
+            let (next, effect) = display.step(event);
+            (next, (), usize::from(effect.is_some()))
+        },
+    );
+    assert_matches_table::<Display>(&observed);
 }

@@ -1,4 +1,5 @@
-//! Mirror: Bible verses for church services, sent to OBS over NDI.
+//! Mirror: Bible verses for church services, sent to OBS over NDI, or shown
+//! full screen on a monitor (the Display).
 
 // Release builds are a windowed app on Windows: no console window behind it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -8,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use mirror::looks::{self, BACKGROUNDS};
 use mirror::output::{Config, Health as OutputHealth, Output, Report, Reports};
@@ -15,6 +17,7 @@ use mirror::shell::{Outgoing, Shell};
 use mirror::store::Store;
 use mirror_bible::Library;
 use mirror_core::book::Book;
+use mirror_core::display::{Display, Monitor, MonitorId, Place, Wait};
 use mirror_core::engine::Input;
 use mirror_core::layout::Size;
 use mirror_core::live::{Background, Darken, Look, ReferenceLine, Resume, Rgb, Screen, TextScale};
@@ -23,6 +26,8 @@ use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
 use mirror_core::setup::{SetupEvent, Switch};
 use mirror_render::Frame;
 use slint::{ComponentHandle as _, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+
+mod display_window;
 
 mod ui {
     #![allow(
@@ -38,7 +43,12 @@ mod ui {
     slint::include_modules!();
 }
 
-use ui::{AppWindow, Health, OnAir, Panel, Swatch, VerseRow};
+use display_window::{DisplayScreen, select_backend};
+use ui::{AppWindow, Health, MonitorRow, OnAir, Panel, Swatch, VerseRow};
+
+/// How often Mirror looks for monitors plugged in or pulled out, and for its
+/// own window moving between them.
+const WATCH_MONITORS: Duration = Duration::from_secs(1);
 
 const USAGE: &str = "\
 Mirror: Bible verses for church services, sent to OBS over NDI.
@@ -190,6 +200,7 @@ fn run(args: &Args) -> Result<(), String> {
         tracing::warn!(path = %file.path.display(), reason = %file.reason, "skipped a Bible");
     }
     let store = Store::new(args.state.clone());
+    select_backend()?;
     let window = AppWindow::new().map_err(|error| format!("can't open the window: {error}"))?;
     // On Linux the dock and taskbar find the window's icon through its app id,
     // which must match the installed `mirror.desktop`.
@@ -207,13 +218,24 @@ fn run(args: &Args) -> Result<(), String> {
         },
     };
     let saved = store.load();
+    let display = Rc::new(RefCell::new(DisplayScreen::spawn(saved.live.clone())?));
     let output = Output::spawn(config, saved.live, saved.setup.ndi, reports)
         .map_err(|error| error.to_string())?;
     let feed = output.feed();
     let mut shell = Shell::new(
         library,
         store,
-        Box::new(move |sent: Outgoing<'_>| feed.send(sent)),
+        Box::new({
+            let display = display.clone();
+            move |sent: Outgoing<'_>| {
+                feed.send(sent);
+                match sent {
+                    Outgoing::Live(live) => display.borrow().show_live(live),
+                    Outgoing::Display(effect) => display.borrow_mut().carry_out(effect),
+                    Outgoing::Setup(_) => {}
+                }
+            }
+        }),
     );
     if let Some(size) = args.size {
         shell.handle(Input::Resize(SizeEvent::Choose(size)));
@@ -225,8 +247,19 @@ fn run(args: &Args) -> Result<(), String> {
         monitor: None,
     }));
     setup(&window, &app, args, output);
+    let watcher = slint::Timer::default();
+    watcher.start(slint::TimerMode::Repeated, WATCH_MONITORS, {
+        let app = app.clone();
+        let display = display.clone();
+        let window = window.as_weak();
+        move || {
+            if let Some(window) = window.upgrade() {
+                watch_monitors(&window, &app, &display);
+            }
+        }
+    });
     // The monitor is only known once the window is open on it.
-    slint::Timer::single_shot(std::time::Duration::from_millis(100), {
+    slint::Timer::single_shot(Duration::from_millis(100), {
         let app = app.clone();
         let window = window.as_weak();
         move || {
@@ -236,6 +269,7 @@ fn run(args: &Args) -> Result<(), String> {
             // `changed` handlers skip a property's first value, so the
             // preview's first size is sent from here.
             window.invoke_preview_resized();
+            watch_monitors(&window, &app, &display);
             let Some(found) = primary_monitor(&window) else {
                 tracing::warn!("can't tell the monitor's size; sending the standard size");
                 return;
@@ -252,9 +286,33 @@ fn run(args: &Args) -> Result<(), String> {
             present(&window, &mut app);
         }
     });
-    window
+    let ran = window
         .run()
-        .map_err(|error| format!("the window failed: {error}"))
+        .map_err(|error| format!("the window failed: {error}"));
+    drop(watcher);
+    ran
+}
+
+/// Tells the engine when monitors come or go, or Mirror's window moves
+/// between them.
+fn watch_monitors(
+    window: &AppWindow,
+    app: &Rc<RefCell<App>>,
+    display: &Rc<RefCell<DisplayScreen>>,
+) {
+    let Some(monitors) = display.borrow_mut().see(window) else {
+        return;
+    };
+    let mut app = app.borrow_mut();
+    if *app.shell.engine().display().monitors() != monitors {
+        tracing::info!(
+            monitors = ?monitors.all.iter().map(|monitor| &monitor.id.name).collect::<Vec<_>>(),
+            yours = ?monitors.operator.as_ref().map(|monitor| &monitor.name),
+            "the monitors changed"
+        );
+        app.shell.handle(Input::Monitors(monitors));
+        present(window, &mut app);
+    }
 }
 
 /// Shows the output's reports in the window, from the output's thread.
@@ -426,8 +484,8 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
     window.on_retry_output(move || output.retry());
 }
 
-/// The Setup tab's controls (the NDI switch, the output size), and the
-/// preview's pixels.
+/// The Setup tab's controls (the NDI switch, the output size, the Display
+/// switch and its monitor), and the preview's pixels.
 fn setup_outputs(
     window: &AppWindow,
     app: &Rc<RefCell<App>>,
@@ -449,6 +507,34 @@ fn setup_outputs(
                     Switch::Off
                 };
                 handle(Input::Setup(SetupEvent::SwitchNdi(ndi)));
+            }
+        }
+    });
+    window.on_switch_display({
+        let handle = handle.clone();
+        let window = window.as_weak();
+        move || {
+            if let Some(window) = window.upgrade() {
+                let display = if window.get_display_on() {
+                    Switch::On
+                } else {
+                    Switch::Off
+                };
+                handle(Input::Setup(SetupEvent::SwitchDisplay(display)));
+            }
+        }
+    });
+    window.on_choose_monitor({
+        let handle = handle.clone();
+        let app = app.clone();
+        move |index| {
+            let monitor = usize::try_from(index).ok().and_then(|index| {
+                let app = app.borrow();
+                let monitors = &app.shell.engine().display().monitors().all;
+                monitors.get(index).map(|monitor| monitor.id.clone())
+            });
+            if let Some(monitor) = monitor {
+                handle(Input::Setup(SetupEvent::ChooseMonitor(monitor)));
             }
         }
     });
@@ -555,6 +641,8 @@ fn present(window: &AppWindow, app: &mut App) {
     window.set_on_air(on_air);
     window.set_ndi_on(engine.setup().ndi == Switch::On);
     present_size(window, live.size, app.monitor);
+    window.set_display_on(engine.setup().display == Switch::On);
+    present_display(window, engine.display());
     window.set_on_air_detail(detail.into());
     window.set_save_problem(
         app.shell
@@ -637,6 +725,75 @@ fn present_size(window: &AppWindow, size: OutputSize, monitor: Option<FrameSize>
     window.set_size_is_custom(matches!(size, OutputSize::Chosen { .. }) && preset.is_none());
 }
 
+/// The Display's switch note, and the monitors it could fill.
+fn present_display(window: &AppWindow, display: &Display) {
+    let monitors = display.monitors();
+    let chosen = display.chosen().and_then(|chosen| monitors.find(chosen));
+    let note = |monitor: &Monitor| {
+        if monitors.is_operators_monitor(&monitor.id) {
+            "this is your monitor".to_owned()
+        } else {
+            pixels(monitor.size)
+        }
+    };
+    let rows: Vec<MonitorRow> = monitors
+        .all
+        .iter()
+        .map(|monitor| MonitorRow {
+            label: monitor_name(&monitor.id).into(),
+            note: note(monitor).into(),
+            yours: monitors.is_operators_monitor(&monitor.id),
+            chosen: chosen.is_some_and(|chosen| chosen.id == monitor.id),
+        })
+        .collect();
+    window.set_monitors(ModelRc::new(VecModel::from(rows)));
+    let (label, monitor_note) = match (display.chosen(), chosen) {
+        (None, _) => (String::new(), String::new()),
+        (Some(id), None) => (monitor_name(id), "not connected".to_owned()),
+        (Some(_), Some(monitor)) => (monitor_name(&monitor.id), note(monitor)),
+    };
+    let (text, waiting) = match display.place() {
+        Place::Off => (
+            "Shows live full screen on a second monitor".to_owned(),
+            false,
+        ),
+        Place::Showing(monitor) => (
+            format!(
+                "Showing on {} at {}",
+                monitor_name(&monitor.id),
+                pixels(monitor.size)
+            ),
+            false,
+        ),
+        Place::Waiting(Wait::NoMonitor) if monitors.all.len() < 2 => {
+            ("Waiting for a second monitor".to_owned(), true)
+        }
+        Place::Waiting(Wait::NoMonitor) => ("Pick the monitor to fill".to_owned(), true),
+        Place::Waiting(Wait::Disconnected) => (format!("{label} isn't connected"), true),
+        Place::Waiting(Wait::OperatorsMonitor) => (format!("Mirror's window is on {label}"), true),
+        Place::Waiting(Wait::Unsure) => (
+            "Can't tell which monitor Mirror's window is on".to_owned(),
+            true,
+        ),
+    };
+    window.set_monitor_label(label.into());
+    window.set_monitor_note(monitor_note.into());
+    window.set_display_note(text.into());
+    window.set_display_waiting(waiting);
+}
+
+/// What the window calls a monitor: its system name, with Windows'
+/// `\\.\DISPLAY2` written "Monitor 2".
+fn monitor_name(id: &MonitorId) -> String {
+    let name = id.name.trim_start_matches(r"\\.\");
+    match name.strip_prefix("DISPLAY") {
+        Some(number) if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) => {
+            format!("Monitor {number}")
+        }
+        Some(_) | None => name.to_owned(),
+    }
+}
+
 /// Starts a message with a capital letter, as the window shows it.
 fn sentence(text: &str) -> String {
     let mut chars = text.chars();
@@ -647,7 +804,10 @@ fn sentence(text: &str) -> String {
 
 /// "1366 × 768", as the window writes sizes.
 fn dimensions(size: FrameSize) -> String {
-    let size = size.size();
+    pixels(size.size())
+}
+
+fn pixels(size: Size) -> String {
     format!("{} × {}", size.width, size.height)
 }
 

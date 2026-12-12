@@ -3,6 +3,7 @@
 //! function; the shell (the app, server and outputs) carries out the effects.
 
 pub mod book;
+pub mod display;
 pub mod engine;
 pub mod fade;
 pub mod layout;
