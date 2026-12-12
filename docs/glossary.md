@@ -44,7 +44,8 @@ repeats the last frame slowly, which tells OBS the source is alive.
 
 **Output.** Somewhere frames go. Each output is switched on or off on its
 own, and every output that's on shows the same live and the same frame:
-- **NDI:** an NDI source for OBS, named "Mirror" unless started with
+- **NDI:** an NDI source for OBS, vMix, ProPresenter or any other
+  receiver, named "Mirror" unless started with
   `--name`.
 - **Display:** a monitor Mirror fills edge to edge, such as a projector
   on an extended desktop. Never the operator's own monitor.
@@ -64,13 +65,14 @@ failure, forever; only a missing NDI runtime waits for the operator, and
 only the operator switches it off.
 
 **Health.** The strip at the bottom right of the window that says, for
-each output that's on, whether it's getting through: OBS receiving, the
-display showing. Quiet when all is well or an output is switched off, loud
+each output that's on, whether it's getting through: a receiver taking
+NDI, the display showing. Quiet when all is well or an output is switched off, loud
 when one isn't getting through.
 
-**Tally.** The LIVE / BLACK / CLEAR badge showing what OBS is getting.
+**Tally.** The LIVE / BLACK / CLEAR badge showing what's live.
 
-**Receiver.** Something taking the NDI source, normally OBS.
+**Receiver.** Something taking the NDI source: OBS, vMix, ProPresenter and
+the like. The window never assumes which.
 
 **Preview.** The small copy of the output in Mirror's window, drawn from the
 same frames OBS receives.

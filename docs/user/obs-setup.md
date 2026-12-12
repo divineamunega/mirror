@@ -1,7 +1,8 @@
 # Set up OBS with Mirror
 
 Mirror sends verses to OBS as an NDI source. This takes about five minutes,
-once per computer.
+once per computer. Using vMix or ProPresenter instead? See
+[the other guides](README.md).
 
 ## 1. Install the pieces
 
@@ -19,14 +20,9 @@ Restart OBS after installing DistroAV.
 
 ## 2. Start Mirror
 
-Open Mirror and look at the strip at the bottom right of the window:
-
-| Mirror says | Means |
-| --- | --- |
-| **Sending, but OBS isn't receiving** | Mirror is ready. Carry on with step 3. |
-| **NDI isn't available** | The NDI runtime isn't installed. Install NDI Tools, then press Retry. |
-| **NDI output stopped. Retrying…** | Something interrupted NDI; Mirror keeps retrying on its own. |
-| **NDI is off** | Someone switched NDI off. Open **Setup** (next to **Look**) and switch **NDI** on. |
+Open Mirror. Its strip at the bottom right should say **Sending, but
+nothing is receiving**. If it says something else, see
+[what Mirror's strip says](README.md#what-mirrors-strip-says).
 
 ## 3. Add Mirror to a scene
 
@@ -38,7 +34,19 @@ Open Mirror and look at the strip at the bottom right of the window:
    preview stream.
 5. Press OK. Right-click the source → **Transform** → **Fit to screen**.
 
-Mirror's strip should now say **Sending to OBS** with 1 receiver.
+```text
+OBS
+└─ Sources
+   └─ +  NDI Source
+      └─ Source name: CHURCH-PC (Mirror)   ← pick this
+         Bandwidth:   Highest
+```
+
+Mirror's strip should now say **Sending over NDI** with 1 receiver.
+
+To put verses over a camera instead of full screen, set Mirror's background
+to **Black**, then right-click the Mirror source → **Filters** → **+** →
+**Luma Key** in OBS.
 
 ## 4. Make the text sharp
 
