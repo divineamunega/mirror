@@ -1,5 +1,5 @@
-//! Mirror: Bible verses for church services, sent over NDI (to OBS, vMix,
-//! ProPresenter…), or shown full screen on a monitor (the Display).
+//! Mirror: Bible verses for church services, sent over NDI to any receiver
+//! (OBS, vMix and the like), or shown full screen on a monitor (the Display).
 
 // Release builds are a windowed app on Windows: no console window behind it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
