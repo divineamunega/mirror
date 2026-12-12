@@ -11,6 +11,8 @@
 //! - a verse on screen is a real verse from the Bible
 //! - changing the output size never changes what's on screen or how it looks
 //! - a size the operator chose is never replaced by the monitor's
+//! - switching an output on or off never changes or publishes what's live
+//! - a restart comes back with the outputs switched as they were
 
 #![allow(
     clippy::expect_used,
@@ -27,6 +29,7 @@ use mirror_core::engine::{Engine, Input, Output};
 use mirror_core::live::{Background, Live, Look, ReferenceLine, Rgb, Screen};
 use mirror_core::navigator::{ChapterWanted, LookupError, RequestId};
 use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
+use mirror_core::setup::{Setup, SetupEvent, Switch};
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
@@ -47,18 +50,24 @@ struct Service {
     pending: Vec<Lookup>,
     /// What the shell saved: the last published snapshot, as JSON.
     saved: Option<String>,
+    /// The last setup the shell was given, as JSON.
+    saved_setup: Option<String>,
     latest_request: RequestId,
 }
 
 impl Service {
-    fn start(saved: Option<String>) -> Self {
+    fn start(saved: Option<String>, saved_setup: Option<String>) -> Self {
         let live = saved
             .as_deref()
             .map_or_else(Live::default, |json| serde_json::from_str(json).unwrap());
+        let setup = saved_setup
+            .as_deref()
+            .map_or_else(Setup::default, |json| serde_json::from_str(json).unwrap());
         Self {
-            engine: Engine::new(live, "KJV".to_owned()),
+            engine: Engine::new(live, setup, "KJV".to_owned()),
             pending: Vec::new(),
             saved,
+            saved_setup,
             latest_request: RequestId(0),
         }
     }
@@ -66,7 +75,7 @@ impl Service {
     fn apply(&mut self, input: Input) -> Vec<Output> {
         let engine = std::mem::replace(
             &mut self.engine,
-            Engine::new(Live::default(), String::new()),
+            Engine::new(Live::default(), Setup::default(), String::new()),
         );
         let (engine, outputs) = engine.step(input);
         self.engine = engine;
@@ -87,6 +96,9 @@ impl Service {
                     });
                 }
                 Output::Publish(live) => self.saved = Some(serde_json::to_string(live).unwrap()),
+                Output::Setup(setup) => {
+                    self.saved_setup = Some(serde_json::to_string(setup).unwrap());
+                }
             }
         }
         outputs
@@ -94,7 +106,7 @@ impl Service {
 }
 
 fn operator_input(rng: &mut ChaCha8Rng) -> Input {
-    match rng.random_range(0..10) {
+    match rng.random_range(0..11) {
         0 | 1 => Input::Search(QUERIES[rng.random_range(0..QUERIES.len())].to_owned()),
         2 | 3 => Input::Next,
         4 => Input::Previous,
@@ -109,6 +121,11 @@ fn operator_input(rng: &mut ChaCha8Rng) -> Input {
                 _ => SizeEvent::MatchMonitor(size),
             })
         }
+        9 => Input::Setup(SetupEvent::SwitchNdi(if rng.random_bool(0.5) {
+            Switch::On
+        } else {
+            Switch::Off
+        })),
         _ => {
             if rng.random_bool(0.5) {
                 Input::UseVersion(["KJV", "WEB"][rng.random_range(0..2)].to_owned())
@@ -126,7 +143,22 @@ fn operator_input(rng: &mut ChaCha8Rng) -> Input {
 }
 
 /// What must hold after any operator input.
-fn check_operator_step(context: &str, before: &Live, input: &Input, after: &Live) {
+fn check_operator_step(
+    context: &str,
+    before: &Live,
+    input: &Input,
+    after: &Live,
+    outputs: &[Output],
+) {
+    if let Input::Setup(_) = input {
+        assert_eq!(after, before, "{context}: switching an output changed live");
+        assert!(
+            !outputs
+                .iter()
+                .any(|output| matches!(output, Output::Publish(_))),
+            "{context}: switching an output published live"
+        );
+    }
     if matches!(before.screen, Screen::Black { .. }) && *input != Input::ToggleBlack {
         assert!(
             matches!(after.screen, Screen::Black { .. }),
@@ -150,7 +182,7 @@ fn check_operator_step(context: &str, before: &Live, input: &Input, after: &Live
 
 fn run(seed: u64) {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let mut service = Service::start(None);
+    let mut service = Service::start(None, None);
     let mut last_revision = service.engine.live().revision;
 
     for step in 0..STEPS_PER_SEED {
@@ -160,7 +192,8 @@ fn run(seed: u64) {
 
         let outputs = if roll < 3 {
             // Crash: the process dies, lookups in flight are lost.
-            service = Service::start(service.saved.clone());
+            let setup = *service.engine.setup();
+            service = Service::start(service.saved.clone(), service.saved_setup.clone());
             let expected = service
                 .saved
                 .as_deref()
@@ -169,6 +202,11 @@ fn run(seed: u64) {
                 service.engine.live(),
                 &expected,
                 "{context}: restart lost the screen"
+            );
+            assert_eq!(
+                service.engine.setup(),
+                &setup,
+                "{context}: restart lost the setup"
             );
             continue;
         } else if roll < 45 && !service.pending.is_empty() {
@@ -201,7 +239,7 @@ fn run(seed: u64) {
         } else {
             let input = operator_input(&mut rng);
             let outputs = service.apply(input.clone());
-            check_operator_step(&context, &before, &input, service.engine.live());
+            check_operator_step(&context, &before, &input, service.engine.live(), &outputs);
             outputs
         };
 

@@ -21,6 +21,7 @@ use mirror_core::live::Live;
 use mirror_core::machine::StateMachine;
 use mirror_core::navigator::Navigator;
 use mirror_core::output_size::OutputSize;
+use mirror_core::setup::Setup;
 
 const DIAGRAMS: &str = "docs/state-machines.md";
 
@@ -317,6 +318,7 @@ fn diagrams() -> String {
     diagram::<Link>(&mut text);
     diagram::<Fade>(&mut text);
     diagram::<OutputSize>(&mut text);
+    diagram::<Setup>(&mut text);
     text
 }
 

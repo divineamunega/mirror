@@ -2,11 +2,13 @@
 //!
 //! During a service an output must never stay down for good: a transient
 //! failure is retried with a capped backoff, forever. Only a missing runtime
-//! (NDI not installed) waits for the operator.
+//! (NDI not installed) waits for the operator, and only the operator
+//! switches it off.
 
 use serde::Serialize;
 
 use crate::machine::{Millis, Named, StateMachine, Transition, edge};
+use crate::setup::Switch;
 
 /// The first retry waits this long; each further failure doubles it.
 pub const FIRST_RETRY_MS: u64 = 250;
@@ -31,6 +33,8 @@ pub enum Link {
     Unavailable {
         reason: String,
     },
+    /// Switched off by the operator: nothing is sent, and nothing retries.
+    Off,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +51,8 @@ pub enum LinkEvent {
     Tick(Millis),
     /// The operator asks to try again.
     Retry,
+    SwitchOn,
+    SwitchOff,
 }
 
 impl Named for LinkEvent {
@@ -57,6 +63,8 @@ impl Named for LinkEvent {
             Self::Missing { .. } => "missing",
             Self::Tick(_) => "tick",
             Self::Retry => "retry",
+            Self::SwitchOn => "switch on",
+            Self::SwitchOff => "switch off",
         }
     }
 }
@@ -66,6 +74,8 @@ impl Named for LinkEvent {
 pub enum LinkEffect {
     /// Start (or restart) the output.
     Start,
+    /// Stop the output, so receivers no longer see it.
+    Stop,
 }
 
 impl Default for Link {
@@ -75,9 +85,14 @@ impl Default for Link {
 }
 
 impl Link {
-    /// The state to begin in, along with the effect that starts the output.
-    pub fn begin() -> (Self, LinkEffect) {
-        (Self::default(), LinkEffect::Start)
+    /// The state to begin in, along with the effect that starts the output
+    /// if it's switched on.
+    #[must_use = "the effect must be carried out"]
+    pub fn begin(switch: Switch) -> (Self, Option<LinkEffect>) {
+        match switch {
+            Switch::On => (Self::default(), Some(LinkEffect::Start)),
+            Switch::Off => (Self::Off, None),
+        }
     }
 
     #[must_use = "the next state replaces this one"]
@@ -98,21 +113,37 @@ impl Link {
                 | Self::Unavailable { .. },
                 LinkEvent::Missing { reason },
             ) => (Self::Unavailable { reason }, None),
-            (Self::Unavailable { .. }, LinkEvent::Retry) => {
+            (Self::Unavailable { .. }, LinkEvent::Retry) | (Self::Off, LinkEvent::SwitchOn) => {
                 (Self::default(), Some(LinkEffect::Start))
             }
+            (
+                Self::Starting { .. }
+                | Self::Running
+                | Self::Backoff { .. }
+                | Self::Unavailable { .. },
+                LinkEvent::SwitchOff,
+            ) => (Self::Off, Some(LinkEffect::Stop)),
             // Nothing to do: already running, already starting, still waiting,
-            // or waiting for the operator.
+            // waiting for the operator, or switched off.
             (
                 state @ (Self::Starting { .. }
                 | Self::Running
                 | Self::Backoff { .. }
                 | Self::Unavailable { .. }),
-                LinkEvent::Started | LinkEvent::Tick(_) | LinkEvent::Retry,
+                LinkEvent::Started | LinkEvent::Tick(_) | LinkEvent::Retry | LinkEvent::SwitchOn,
             )
             | (
                 state @ (Self::Backoff { .. } | Self::Unavailable { .. }),
                 LinkEvent::Failed { .. },
+            )
+            | (
+                state @ Self::Off,
+                LinkEvent::Started
+                | LinkEvent::Failed { .. }
+                | LinkEvent::Missing { .. }
+                | LinkEvent::Tick(_)
+                | LinkEvent::Retry
+                | LinkEvent::SwitchOff,
             ) => (state, None),
         }
     }
@@ -122,7 +153,7 @@ impl Link {
     pub fn wake_at(&self) -> Option<Millis> {
         match self {
             Self::Backoff { until, .. } => Some(*until),
-            Self::Starting { .. } | Self::Running | Self::Unavailable { .. } => None,
+            Self::Starting { .. } | Self::Running | Self::Unavailable { .. } | Self::Off => None,
         }
     }
 }
@@ -146,8 +177,7 @@ fn backoff(attempt: u32, now: Millis, reason: String) -> Link {
 
 impl StateMachine for Link {
     const NAME: &'static str = "Output link";
-    const PURPOSE: &'static str =
-        "Keeps an output running: failures retry forever with a capped backoff.";
+    const PURPOSE: &'static str = "Keeps an output running: failures retry forever with a capped backoff, until the operator switches it off.";
     const TRANSITIONS: &'static [Transition] = &[
         edge("starting", "started", "running"),
         edge("starting", "failed", "backoff"),
@@ -158,6 +188,11 @@ impl StateMachine for Link {
         edge("backoff", "missing", "unavailable"),
         edge("unavailable", "missing", "unavailable"),
         edge("unavailable", "retry", "starting"),
+        edge("starting", "switch off", "off"),
+        edge("running", "switch off", "off"),
+        edge("backoff", "switch off", "off"),
+        edge("unavailable", "switch off", "off"),
+        edge("off", "switch on", "starting"),
     ];
     type Event = LinkEvent;
 
@@ -167,6 +202,7 @@ impl StateMachine for Link {
             Self::Running => "running",
             Self::Backoff { .. } => "backoff",
             Self::Unavailable { .. } => "unavailable",
+            Self::Off => "off",
         }
     }
 }

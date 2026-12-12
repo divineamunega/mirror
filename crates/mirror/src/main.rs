@@ -10,18 +10,17 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use mirror::looks::{self, BACKGROUNDS};
-use mirror::output::{Config, Health as OutputHealth, Output, Report};
-use mirror::shell::Shell;
+use mirror::output::{Config, Health as OutputHealth, Output, Report, Reports};
+use mirror::shell::{Outgoing, Shell};
 use mirror::store::Store;
 use mirror_bible::Library;
 use mirror_core::book::Book;
 use mirror_core::engine::Input;
 use mirror_core::layout::Size;
-use mirror_core::live::{
-    Background, Darken, Live, Look, ReferenceLine, Resume, Rgb, Screen, TextScale,
-};
+use mirror_core::live::{Background, Darken, Look, ReferenceLine, Resume, Rgb, Screen, TextScale};
 use mirror_core::navigator::NavView;
 use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
+use mirror_core::setup::{SetupEvent, Switch};
 use mirror_render::Frame;
 use slint::{ComponentHandle as _, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
@@ -198,43 +197,7 @@ fn run(args: &Args) -> Result<(), String> {
         tracing::warn!(%error, "can't set the window's app id");
     }
 
-    let preview_slot: Arc<Mutex<Option<Frame>>> = Arc::default();
-    let reports = {
-        let window = window.as_weak();
-        let name = args.name.clone();
-        Box::new(move |report: Report| match report {
-            Report::Health(health) => {
-                let name = name.clone();
-                let posted = window.upgrade_in_event_loop(move |window| {
-                    show_health(&window, &health, &name);
-                });
-                if posted.is_err() {
-                    tracing::debug!("the window has closed");
-                }
-            }
-            Report::Preview(frame) => {
-                // Only the newest preview matters: if the window hasn't drawn
-                // the last one yet, replace it instead of queueing another.
-                let queued = preview_slot
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .replace(frame)
-                    .is_some();
-                if !queued {
-                    let slot = preview_slot.clone();
-                    let posted = window.upgrade_in_event_loop(move |window| {
-                        let frame = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
-                        if let Some(frame) = frame {
-                            window.set_preview(image(&frame));
-                        }
-                    });
-                    if posted.is_err() {
-                        tracing::debug!("the window has closed");
-                    }
-                }
-            }
-        })
-    };
+    let reports = reports(&window, &args.name);
     let config = Config {
         name: args.name.clone(),
         // The window reports the preview's real pixels once it's laid out.
@@ -243,13 +206,14 @@ fn run(args: &Args) -> Result<(), String> {
             height: 0,
         },
     };
-    let output =
-        Output::spawn(config, store.load().live, reports).map_err(|error| error.to_string())?;
+    let saved = store.load();
+    let output = Output::spawn(config, saved.live, saved.setup.ndi, reports)
+        .map_err(|error| error.to_string())?;
     let feed = output.feed();
     let mut shell = Shell::new(
         library,
         store,
-        Box::new(move |live: &Live| feed.show(live.clone())),
+        Box::new(move |sent: Outgoing<'_>| feed.send(sent)),
     );
     if let Some(size) = args.size {
         shell.handle(Input::Resize(SizeEvent::Choose(size)));
@@ -293,6 +257,45 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(|error| format!("the window failed: {error}"))
 }
 
+/// Shows the output's reports in the window, from the output's thread.
+fn reports(window: &AppWindow, name: &str) -> Reports {
+    let preview_slot: Arc<Mutex<Option<Frame>>> = Arc::default();
+    let window = window.as_weak();
+    let name = name.to_owned();
+    Box::new(move |report: Report| match report {
+        Report::Health(health) => {
+            let name = name.clone();
+            let posted = window.upgrade_in_event_loop(move |window| {
+                show_health(&window, &health, &name);
+            });
+            if posted.is_err() {
+                tracing::debug!("the window has closed");
+            }
+        }
+        Report::Preview(frame) => {
+            // Only the newest preview matters: if the window hasn't drawn
+            // the last one yet, replace it instead of queueing another.
+            let queued = preview_slot
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .replace(frame)
+                .is_some();
+            if !queued {
+                let slot = preview_slot.clone();
+                let posted = window.upgrade_in_event_loop(move |window| {
+                    let frame = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+                    if let Some(frame) = frame {
+                        window.set_preview(image(&frame));
+                    }
+                });
+                if posted.is_err() {
+                    tracing::debug!("the window has closed");
+                }
+            }
+        }
+    })
+}
+
 /// The window's state that isn't the engine's: which chapter the verse list
 /// holds, and the primary monitor's size once it's known.
 struct App {
@@ -331,6 +334,7 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
             library.versions().into_iter().map(Into::into).collect();
         window.set_versions(ModelRc::new(VecModel::from(versions)));
         window.set_bibles_folder(args.bibles.display().to_string().into());
+        window.set_ndi_name(args.name.clone().into());
         let swatches: Vec<Swatch> = BACKGROUNDS
             .iter()
             .map(|preset| {
@@ -418,12 +422,13 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
             }
         }
     });
-    setup_size(window, app, handle, &output);
+    setup_outputs(window, app, handle, &output);
     window.on_retry_output(move || output.retry());
 }
 
-/// The output size controls, and the preview's pixels.
-fn setup_size(
+/// The Setup tab's controls (the NDI switch, the output size), and the
+/// preview's pixels.
+fn setup_outputs(
     window: &AppWindow,
     app: &Rc<RefCell<App>>,
     handle: impl Fn(Input) + Clone + 'static,
@@ -433,6 +438,20 @@ fn setup_size(
         .iter()
         .map(|size| dimensions(*size).into())
         .collect();
+    window.on_switch_ndi({
+        let handle = handle.clone();
+        let window = window.as_weak();
+        move || {
+            if let Some(window) = window.upgrade() {
+                let ndi = if window.get_ndi_on() {
+                    Switch::On
+                } else {
+                    Switch::Off
+                };
+                handle(Input::Setup(SetupEvent::SwitchNdi(ndi)));
+            }
+        }
+    });
     window.set_size_presets(ModelRc::new(VecModel::from(presets)));
     let (smallest, largest) = (FrameSize::SMALLEST, FrameSize::LARGEST);
     window.set_size_limits(
@@ -534,6 +553,7 @@ fn present(window: &AppWindow, app: &mut App) {
         ),
     };
     window.set_on_air(on_air);
+    window.set_ndi_on(engine.setup().ndi == Switch::On);
     present_size(window, live.size, app.monitor);
     window.set_on_air_detail(detail.into());
     window.set_save_problem(
@@ -662,6 +682,11 @@ fn show_health(window: &AppWindow, health: &OutputHealth, name: &str) {
             Health::Down,
             "NDI isn't available".to_owned(),
             format!("{}. Install NDI Tools, then Retry.", sentence(reason)),
+        ),
+        OutputHealth::Off => (
+            Health::Off,
+            "NDI is off".to_owned(),
+            "OBS doesn't get Mirror. Switch NDI on under Setup.".to_owned(),
         ),
     };
     window.set_health(state);

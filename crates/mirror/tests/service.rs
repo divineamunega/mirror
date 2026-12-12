@@ -1,6 +1,8 @@
 //! A service, end to end: the operator finds verses in real Bible files, the
 //! output sends them over the real NDI runtime, and a receiver (standing in
-//! for OBS) gets the frames. Restarting Mirror brings back what was live.
+//! for OBS) gets the frames. Switching NDI off takes the source away from
+//! OBS, and back on brings it back. Restarting Mirror brings back what was
+//! live, on the outputs that were on.
 //!
 //! The NDI test needs the runtime: CI sets `MIRROR_REQUIRE_NDI=1` where it's
 //! installed, so a missing runtime there fails instead of skipping.
@@ -19,13 +21,14 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use mirror::output::{Config, Health, Output, Report};
-use mirror::shell::Shell;
+use mirror::shell::{Outgoing, Shell};
 use mirror::store::Store;
 use mirror_bible::Library;
 use mirror_core::engine::Input;
 use mirror_core::layout::Size;
 use mirror_core::live::{Live, Resume, Screen, Slide};
 use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
+use mirror_core::setup::{Setup, SetupEvent, Switch};
 use mirror_ndi::{Ndi, Receiver};
 use mirror_render::Renderer;
 
@@ -68,17 +71,25 @@ fn a_restart_comes_back_showing_what_was_live() {
     let folder = tempfile::tempdir().unwrap();
     let state = folder.path().join("state").join("live.json");
     let published = Arc::new(Mutex::new(Vec::<Live>::new()));
+    let setups = Arc::new(Mutex::new(Vec::<Setup>::new()));
     let record = {
         let published = published.clone();
-        Box::new(move |live: &Live| published.lock().unwrap().push(live.clone()))
+        let setups = setups.clone();
+        Box::new(move |sent: Outgoing<'_>| match sent {
+            Outgoing::Live(live) => published.lock().unwrap().push(live.clone()),
+            Outgoing::Setup(setup) => setups.lock().unwrap().push(setup),
+        })
     };
 
     let mut shell = Shell::new(bibles(folder.path()), Store::new(state.clone()), record);
     shell.handle(Input::Search("jn 3 16".to_owned()));
     shell.handle(Input::Next);
     shell.handle(Input::ToggleBlack);
+    shell.handle(Input::Setup(SetupEvent::SwitchNdi(Switch::Off)));
     let before = shell.engine().live().clone();
     drop(shell);
+
+    assert_eq!(*setups.lock().unwrap(), [Setup { ndi: Switch::Off }]);
 
     let screens: Vec<Screen> = published
         .lock()
@@ -107,8 +118,9 @@ fn a_restart_comes_back_showing_what_was_live() {
     );
 
     let reopened = Library::open(folder.path()).unwrap().0;
-    let restarted = Shell::new(reopened, Store::new(state), Box::new(|_: &Live| {}));
+    let restarted = Shell::new(reopened, Store::new(state), Box::new(|_: Outgoing<'_>| {}));
     assert_eq!(restarted.engine().live(), &before);
+    assert_eq!(restarted.engine().setup().ndi, Switch::Off);
     assert_eq!(restarted.engine().navigator().version(), "KJV");
 }
 
@@ -138,9 +150,10 @@ fn an_upgrade_keeps_the_size_that_followed_the_monitor() {
     let shell = Shell::new(
         bibles(folder.path()),
         Store::new(state),
-        Box::new(|_: &Live| {}),
+        Box::new(|_: Outgoing<'_>| {}),
     );
 
+    assert_eq!(shell.engine().setup().ndi, Switch::On);
     assert_eq!(
         shell.engine().live().size,
         OutputSize::Monitor {
@@ -180,6 +193,7 @@ fn obs_receives_the_verse_the_operator_finds() {
             },
             ..Live::default()
         },
+        Switch::On,
         Box::new(move |report| {
             if let Report::Health(health) = report {
                 drop(reports.send(health));
@@ -191,34 +205,27 @@ fn obs_receives_the_verse_the_operator_finds() {
     let mut shell = Shell::new(
         bibles(folder.path()),
         Store::new(folder.path().join("live.json")),
-        Box::new(move |live: &Live| feed.show(live.clone())),
+        Box::new(move |sent: Outgoing<'_>| feed.send(sent)),
     );
-    let mut obs = Receiver::connect(ndi, &name, 10_000).expect("OBS finds the source");
+    let mut obs = Receiver::connect(ndi.clone(), &name, 10_000).expect("OBS finds the source");
 
     shell.handle(Input::Resize(SizeEvent::Choose(
         FrameSize::new(SIZE).unwrap(),
     )));
     shell.handle(Input::Search("ps 23".to_owned()));
-    let expected = Renderer::new()
-        .render(shell.engine().live(), SIZE)
-        .unwrap()
-        .bgra();
+    let expected = drawn(&shell, SIZE);
     receives(&mut obs, &expected, SIZE, "Psalm 23:1");
 
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let watched = std::iter::from_fn(|| {
-        reported
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .ok()
-    })
-    .any(|health| matches!(health, Health::Sending { receivers, size } if receivers >= 1 && size == SIZE));
-    assert!(watched, "the window is told OBS is receiving");
+    assert!(
+        reports_within(
+            &reported,
+            |health| matches!(health, Health::Sending { receivers, size } if *receivers >= 1 && *size == SIZE)
+        ),
+        "the window is told OBS is receiving"
+    );
 
     shell.handle(Input::ToggleBlack);
-    let black = Renderer::new()
-        .render(shell.engine().live(), SIZE)
-        .unwrap()
-        .bgra();
+    let black = drawn(&shell, SIZE);
     receives(&mut obs, &black, SIZE, "black");
 
     // Picking a new size mid-service: the same source, still black, at the new size.
@@ -226,18 +233,63 @@ fn obs_receives_the_verse_the_operator_finds() {
         FrameSize::new(RESIZED).unwrap(),
     )));
     assert!(matches!(shell.engine().live().screen, Screen::Black { .. }));
-    let resized = Renderer::new()
-        .render(shell.engine().live(), RESIZED)
-        .unwrap()
-        .bgra();
+    let resized = drawn(&shell, RESIZED);
     receives(&mut obs, &resized, RESIZED, "black at the new size");
     shell.handle(Input::ToggleBlack);
-    let lifted = Renderer::new()
-        .render(shell.engine().live(), RESIZED)
-        .unwrap()
-        .bgra();
+    let lifted = drawn(&shell, RESIZED);
     receives(&mut obs, &lifted, RESIZED, "Psalm 23:1 at the new size");
+
+    // Switched off, OBS gets nothing, though verses still go live.
+    shell.handle(Input::Setup(SetupEvent::SwitchNdi(Switch::Off)));
+    assert!(
+        reports_within(&reported, |health| *health == Health::Off),
+        "the window is told NDI is off"
+    );
+    drain(&mut obs);
+    shell.handle(Input::Next);
+    assert!(
+        obs.next_frame(1_000).is_none(),
+        "OBS still receives frames with NDI off"
+    );
+    drop(obs);
+
+    // Back on: the same source, showing what went live while it was off.
+    shell.handle(Input::Setup(SetupEvent::SwitchNdi(Switch::On)));
+    let mut obs = Receiver::connect(ndi, &name, 10_000).expect("OBS finds the source again");
+    let psalm_23_2 = drawn(&shell, RESIZED);
+    receives(
+        &mut obs,
+        &psalm_23_2,
+        RESIZED,
+        "Psalm 23:2 after NDI came back",
+    );
     drop(output);
+}
+
+/// What OBS should receive for what's live, at `size`.
+fn drawn(shell: &Shell, size: Size) -> Vec<u8> {
+    Renderer::new()
+        .render(shell.engine().live(), size)
+        .unwrap()
+        .bgra()
+}
+
+/// Whether the output reports a health matching `wanted` within 10 seconds.
+fn reports_within(reported: &mpsc::Receiver<Health>, wanted: impl Fn(&Health) -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    std::iter::from_fn(|| {
+        reported
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .ok()
+    })
+    .any(|health| wanted(&health))
+}
+
+/// Takes the frames still in flight, until none arrives for half a second
+/// (giving up after 10 seconds, when the assertion after it fails).
+fn drain(obs: &mut Receiver) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && obs.next_frame(500).is_some() {}
 }
 
 /// Waits for `obs` to receive a frame close to `expected` (NDI compresses

@@ -15,7 +15,8 @@ Mirror.
 ## Product Purpose
 
 Mirror finds Bible verses and draws them as a clean, full-frame NDI source
-that OBS composites onto the projectors and the stream. Success means that in a
+that OBS composites onto the projectors and the stream, or straight onto a
+projector on an extended display where there's no OBS. Success means that in a
 whole service the operator never loses their place, never wonders what is live,
 and never discovers too late that the output had stopped.
 

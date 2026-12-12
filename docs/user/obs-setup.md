@@ -19,13 +19,14 @@ Restart OBS after installing DistroAV.
 
 ## 2. Start Mirror
 
-Open Mirror and look at the strip across the top of the window:
+Open Mirror and look at the strip at the bottom right of the window:
 
 | Mirror says | Means |
 | --- | --- |
 | **Sending, but OBS isn't receiving** | Mirror is ready. Carry on with step 3. |
 | **NDI isn't available** | The NDI runtime isn't installed. Install NDI Tools, then press Retry. |
 | **NDI output stopped. Retrying…** | Something interrupted NDI; Mirror keeps retrying on its own. |
+| **NDI is off** | Someone switched NDI off. Open **Setup** (next to **Look**) and switch **NDI** on. |
 
 ## 3. Add Mirror to a scene
 
@@ -45,9 +46,9 @@ Text is sharpest when OBS shows Mirror's frames at their real size, with no
 scaling.
 
 1. Mirror sends frames the size of your monitor, which is also the size OBS
-   gives its canvas unless someone changed it. The **Output size** row in
-   Mirror's window shows the size in use and why: "matches your monitor" or
-   "set by you".
+   gives its canvas unless someone changed it. The **Output size** row under
+   **Setup** in Mirror's window shows the size in use and why: "matches your
+   monitor" or "set by you".
 2. In OBS, open **Settings → Video** and check **Base (Canvas) Resolution**.
    - If it matches Mirror's output size, you're done.
    - If not, click Mirror's **Output size** and pick the canvas size, or
@@ -60,8 +61,8 @@ scaling.
 ## When something's wrong
 
 **Mirror isn't in the Source name list.**
-Check Mirror's strip first; if it says NDI isn't available, install NDI
-Tools. Otherwise close and reopen the NDI source's properties, or restart OBS.
+Check Mirror's strip first. If it says NDI is off, switch NDI on under
+**Setup**; if it says NDI isn't available, install NDI Tools. Otherwise close and reopen the NDI source's properties, or restart OBS.
 On Linux, make sure Avahi is running (step 1). Two copies of Mirror on one
 network need different names: start the second with `--name`.
 

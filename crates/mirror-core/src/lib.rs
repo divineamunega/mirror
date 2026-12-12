@@ -12,6 +12,7 @@ pub mod machine;
 pub mod navigator;
 pub mod output_size;
 pub mod reference;
+pub mod setup;
 
 /// Removes the KJV's italics and Psalm-title markers ("[the]", "<Psalm>")
 /// and tidies whitespace. Bibles converted from BibleShow are already clean.

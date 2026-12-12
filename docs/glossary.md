@@ -42,19 +42,30 @@ text colour, and whether the reference line is shown.
 **Fade.** The crossfade from one picture to the next. Between fades Mirror
 repeats the last frame slowly, which tells OBS the source is alive.
 
-**Output.** Where frames go: one NDI source, named "Mirror" unless started
-with `--name`.
+**Output.** Somewhere frames go. Each output is switched on or off on its
+own, and every output that's on shows the same live and the same frame:
+- **NDI:** an NDI source for OBS, named "Mirror" unless started with
+  `--name`.
+- **Display:** a monitor Mirror fills edge to edge, such as a projector
+  on an extended desktop. Never the operator's own monitor.
 
 **Output size.** The size of the frames OBS receives, such as 1920×1080.
 It matches the primary monitor until the operator picks one (a preset or a
 custom size); a size the operator picks always wins. Text is sharpest when it
 matches OBS's canvas.
 
-**Link.** The output's connection to NDI. It retries on its own after a
-failure, forever; only a missing NDI runtime waits for the operator.
+**Setup.** Which outputs are on, and the output size: chosen before a
+service, under the window's Setup tab, away from the live controls. Saved
+on its own; never part of live.
 
-**Health.** The strip at the top of the window that says whether OBS is
-receiving. Quiet when all is well, loud when it isn't.
+**Link.** The output's connection to NDI. It retries on its own after a
+failure, forever; only a missing NDI runtime waits for the operator, and
+only the operator switches it off.
+
+**Health.** The strip at the bottom right of the window that says, for
+each output that's on, whether it's getting through: OBS receiving, the
+display showing. Quiet when all is well or an output is switched off, loud
+when one isn't getting through.
 
 **Tally.** The LIVE / BLACK / CLEAR badge showing what OBS is getting.
 

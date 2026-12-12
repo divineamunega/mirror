@@ -1,6 +1,8 @@
 //! The NDI output: a thread that sends the frames [`crate::pace`] makes to
 //! OBS. A failure is retried forever, and a crash in the thread
-//! restarts it, so the output only stays down when NDI isn't installed.
+//! restarts it, so the output only stays down when NDI isn't installed or
+//! the operator switches it off. Switched off, it keeps pacing frames for the
+//! window's preview, but OBS no longer lists the source.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -12,10 +14,12 @@ use mirror_core::layout::Size;
 use mirror_core::link::{Link, LinkEffect, LinkEvent, retry_delay};
 use mirror_core::live::Live;
 use mirror_core::machine::Millis;
+use mirror_core::setup::Switch;
 use mirror_ndi::{Ndi, Sender};
 use mirror_render::{BadSize, Frame, Renderer};
 
 use crate::pace::{Pace, Paced};
+use crate::shell::Outgoing;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -44,6 +48,8 @@ pub enum Health {
     Unavailable {
         reason: String,
     },
+    /// Switched off by the operator.
+    Off,
 }
 
 #[derive(Debug)]
@@ -59,6 +65,7 @@ pub type Reports = Box<dyn FnMut(Report) + Send>;
 #[derive(Debug)]
 enum Message {
     Show(Live),
+    Switch(Switch),
     /// The window's preview now has this many pixels.
     Preview(Size),
     Retry,
@@ -73,13 +80,17 @@ pub enum SpawnError {
     Thread(#[from] std::io::Error),
 }
 
-/// Sends snapshots to a running output.
+/// Sends what the shell hands out to a running output.
 #[derive(Clone, Debug)]
 pub struct Feed(mpsc::Sender<Message>);
 
 impl Feed {
-    pub fn show(&self, live: Live) {
-        if self.0.send(Message::Show(live)).is_err() {
+    pub fn send(&self, sent: Outgoing<'_>) {
+        let message = match sent {
+            Outgoing::Live(live) => Message::Show(live.clone()),
+            Outgoing::Setup(setup) => Message::Switch(setup.ndi),
+        };
+        if self.0.send(message).is_err() {
             tracing::error!("the output thread has gone");
         }
     }
@@ -93,21 +104,23 @@ pub struct Output {
 }
 
 impl Output {
-    /// Starts sending `live`. Fails only for a frame size that can't be drawn.
-    pub fn spawn(config: Config, live: Live, reports: Reports) -> Result<Self, SpawnError> {
+    /// Starts sending `live`, or only previewing it while `switch` is off.
+    /// Fails only for a frame size that can't be drawn.
+    pub fn spawn(
+        config: Config,
+        live: Live,
+        switch: Switch,
+        reports: Reports,
+    ) -> Result<Self, SpawnError> {
         let first = Renderer::new().render(&live, frame_size(&live))?;
         let (inbox, messages) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("ndi output".to_owned())
-            .spawn(move || supervise(&config, live, &first, &messages, reports))?;
+            .spawn(move || supervise(&config, live, switch, &first, &messages, reports))?;
         Ok(Self {
             inbox,
             thread: Some(thread),
         })
-    }
-
-    pub fn show(&self, live: Live) {
-        self.tell(Message::Show(live));
     }
 
     /// A handle that sends snapshots to this output from anywhere.
@@ -148,6 +161,7 @@ impl Drop for Output {
 fn supervise(
     config: &Config,
     mut live: Live,
+    mut switch: Switch,
     first: &Frame,
     messages: &mpsc::Receiver<Message>,
     mut reports: Reports,
@@ -156,8 +170,9 @@ fn supervise(
     let mut crashes = 0_u32;
     loop {
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            Run::new(config, &live, first, &mut reports).serve(
+            Run::new(config, &live, first).serve(
                 &mut live,
+                &mut switch,
                 messages,
                 &mut ndi,
                 &mut reports,
@@ -194,8 +209,8 @@ struct Run<'a> {
 }
 
 impl<'a> Run<'a> {
-    fn new(config: &'a Config, live: &Live, fallback: &Frame, reports: &mut Reports) -> Self {
-        let mut run = Self {
+    fn new(config: &'a Config, live: &Live, fallback: &Frame) -> Self {
+        Self {
             config,
             preview: config.preview,
             clock: Instant::now(),
@@ -203,9 +218,7 @@ impl<'a> Run<'a> {
             link: Link::default(),
             sender: None,
             health: None,
-        };
-        run.report_health(reports);
-        run
+        }
     }
 
     fn now(&self) -> Millis {
@@ -215,13 +228,16 @@ impl<'a> Run<'a> {
     fn serve(
         mut self,
         live: &mut Live,
+        switch: &mut Switch,
         messages: &mpsc::Receiver<Message>,
         ndi: &mut Option<Arc<Ndi>>,
         reports: &mut Reports,
     ) {
-        let (link, LinkEffect::Start) = Link::begin();
+        let (link, effect) = Link::begin(*switch);
         self.link = link;
-        self.start(ndi);
+        // Loading NDI can take a moment: say it's starting first.
+        self.report_health(reports);
+        self.perform(effect, ndi);
         let first = self.pace.start(self.now());
         self.send(first, reports);
         loop {
@@ -247,6 +263,14 @@ impl<'a> Run<'a> {
                         self.report_preview(reports);
                     }
                 }
+                Ok(Message::Switch(next)) => {
+                    *switch = next;
+                    let event = match next {
+                        Switch::On => LinkEvent::SwitchOn,
+                        Switch::Off => LinkEvent::SwitchOff,
+                    };
+                    self.link_step(event, ndi);
+                }
                 Ok(Message::Retry) => self.link_step(LinkEvent::Retry, ndi),
                 Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {
@@ -264,8 +288,18 @@ impl<'a> Run<'a> {
     fn link_step(&mut self, event: LinkEvent, ndi: &mut Option<Arc<Ndi>>) {
         let (link, effect) = self.link.clone().step(event);
         self.link = link;
-        if let Some(LinkEffect::Start) = effect {
-            self.start(ndi);
+        self.perform(effect, ndi);
+    }
+
+    fn perform(&mut self, effect: Option<LinkEffect>, ndi: &mut Option<Arc<Ndi>>) {
+        match effect {
+            Some(LinkEffect::Start) => self.start(ndi),
+            Some(LinkEffect::Stop) => {
+                // Dropping the sender takes the source away from OBS.
+                self.sender = None;
+                tracing::info!(name = %self.config.name, "NDI switched off");
+            }
+            None => {}
         }
     }
 
@@ -362,6 +396,7 @@ impl<'a> Run<'a> {
             Link::Unavailable { reason } => Health::Unavailable {
                 reason: reason.clone(),
             },
+            Link::Off => Health::Off,
         };
         if self.health.as_ref() != Some(&health) {
             reports(Report::Health(health.clone()));
