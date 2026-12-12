@@ -54,12 +54,17 @@ It matches the primary monitor until the operator picks one (a preset or a
 custom size); a size the operator picks always wins. Text is sharpest when it
 matches OBS's canvas.
 
-**Link.** The output's connection to NDI. It retries on its own after a
-failure, forever; only a missing NDI runtime waits for the operator.
+**Setup.** Which outputs are on, and the output size: chosen before a
+service, under the window's Setup tab, away from the live controls. Saved
+on its own; never part of live.
 
-**Health.** The strip at the top of the window that says, for each output
-that's on, whether it's getting through: OBS receiving, the display
-showing. Quiet when all is well, loud when one isn't.
+**Link.** The output's connection to NDI. It retries on its own after a
+failure, forever; only a missing NDI runtime waits for the operator, and
+only the operator switches it off.
+
+**Health.** The strip at the bottom right of the window that says, for
+each output that's on, whether it's getting through: OBS receiving, the
+display showing. Quiet when all is well, loud when one isn't.
 
 **Tally.** The LIVE / BLACK / CLEAR badge showing what OBS is getting.
 

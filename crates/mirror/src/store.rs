@@ -1,17 +1,21 @@
-//! Remembers what was live, so a crash or restart mid-service comes back
-//! showing the same thing.
+//! Remembers what was live and which outputs were on, so a crash or restart
+//! mid-service comes back showing the same thing in the same places.
 
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use mirror_core::live::Live;
+use mirror_core::setup::Setup;
 use serde::{Deserialize, Serialize};
 
 /// What survives a restart.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Saved {
     pub live: Live,
+    /// Saves from before outputs could be switched have none: all on.
+    #[serde(default)]
+    pub setup: Setup,
     /// The Bible version the operator last chose.
     pub version: Option<String>,
 }

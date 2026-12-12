@@ -1,13 +1,19 @@
 // The operator's control window. Typing always goes to the search box and
 // Up/Down always move between verses, whatever was clicked last. The preview
 // is the frame OBS is receiving. Output trouble takes over the status strip.
+// Setup (which outputs are on, the output size) sits behind its own tab, away
+// from the live controls, so it can't be hit by accident mid-service.
 
 import { ListView } from "std-widgets.slint";
 
 export enum OnAir { clear, showing, black }
 
-// How the NDI output is doing. Healthy is quiet; trouble is loud.
-export enum Health { starting, sending, unwatched, retrying, down }
+// How the NDI output is doing. Healthy is quiet; trouble is loud. Switched
+// off is quiet too: the operator chose it.
+export enum Health { starting, sending, unwatched, retrying, down, off }
+
+// Which settings the panel under the live controls shows.
+enum SettingsTab { look, setup }
 
 // What the verse panel shows instead of a chapter.
 export enum Panel { chapter, welcome, no-bibles, problem }
@@ -188,6 +194,8 @@ component Level inherits Rectangle {
     }
 }
 
+// Tab reaches it, Space or Enter flips it. A click flips it without taking
+// the keyboard, so typing still goes to the search box.
 component Switch inherits Rectangle {
     in-out property <bool> on;
     in property <string> label;
@@ -197,13 +205,37 @@ component Switch inherits Rectangle {
     border-radius: 11px;
     background: root.on ? Palette.accent : Palette.line;
     animate background { duration: 150ms; easing: ease-out; }
-    accessible-role: checkbox;
+    accessible-role: switch;
     accessible-checkable: true;
     accessible-checked: root.on;
     accessible-label: root.label;
-    accessible-action-default => {
+    accessible-action-default => { root.flip(); }
+
+    function flip() {
         root.on = !root.on;
         root.toggled();
+    }
+
+    keys := FocusScope {
+        x: 0;
+        // Takes the keyboard from Tab, never from a click.
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.flip();
+                return accept;
+            }
+            reject
+        }
+    }
+    if keys.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: self.height / 2;
+        border-width: 2px;
+        border-color: Palette.accent;
     }
     Rectangle {
         x: root.on ? parent.width - self.width - 3px : 3px;
@@ -216,9 +248,43 @@ component Switch inherits Rectangle {
     }
     TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            root.on = !root.on;
-            root.toggled();
+        clicked => { root.flip(); }
+    }
+}
+
+// One side of the Look / Setup choice. Tab reaches it, Space or Enter picks it.
+component TabButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback picked();
+    width: max(72px, name.preferred-width + 28px);
+    border-radius: 7px;
+    background: root.current ? Palette.hover : touch.has-hover ? Palette.raised : transparent;
+    border-width: keys.has-focus ? 2px : 0px;
+    border-color: Palette.accent;
+    animate background { duration: 150ms; easing: ease-out; }
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.picked(); }
+    name := Text {
+        text: root.text;
+        font-weight: 600;
+        color: root.current ? Palette.ink : Palette.muted;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+    keys := FocusScope {
+        x: 0;
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.picked();
+                return accept;
+            }
+            reject
         }
     }
 }
@@ -352,6 +418,12 @@ export component AppWindow inherits Window {
     in property <string> health-detail;
     in property <string> save-problem;
 
+    // Setup: which outputs are on. Changed here, sent with switch-ndi().
+    in-out property <bool> ndi-on: true;
+    // The NDI source name OBS lists.
+    in property <string> ndi-name: "Mirror";
+    property <SettingsTab> settings-tab: SettingsTab.look;
+
     // The output size: what's in use and why ("matches your monitor").
     in property <string> output-size: "1920 × 1080";
     in property <string> output-size-reason;
@@ -390,6 +462,7 @@ export component AppWindow inherits Window {
     callback restyle();
     callback use-version(int);
     callback retry-output();
+    callback switch-ndi();
     callback choose-size(int);
     callback match-monitor();
     // Returns false if the size isn't one Mirror can send.
@@ -397,6 +470,13 @@ export component AppWindow inherits Window {
     callback preview-resized();
 
     property <length> row-height: 58px;
+    // The right column's heights, besides the preview's: padding, the tally,
+    // the Black and Clear actions, the Look / Setup tabs, the settings and
+    // the health strip, with a gap between each.
+    property <length> column-gap: 12px;
+    property <length> settings-gap: 10px;
+    property <length> settings-height: 4 * 34px + 3 * root.settings-gap;
+    property <length> beside-preview: 2 * 20px + 26px + 44px + 34px + root.settings-height + 72px + 6 * root.column-gap;
 
     // Keeps the cursor's row in view with a row of context either side, so
     // the operator always sees what Down will show next.
@@ -471,6 +551,10 @@ export component AppWindow inherits Window {
                 root.refocus();
                 return accept;
             }
+            if (event.text == Key.Escape && !search-box.has-focus) {
+                root.refocus();
+                return accept;
+            }
             if (event.text == Key.Escape) {
                 search-box.text = "";
                 return accept;
@@ -478,7 +562,13 @@ export component AppWindow inherits Window {
             reject
         }
 
+        // Placed, not sized from: the right column narrows with the window's
+        // height, so the window's minimum size is its own (min-width, min-height).
         HorizontalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
             padding: 20px;
             spacing: 20px;
 
@@ -730,13 +820,15 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // What OBS is receiving, and how it looks.
+            // What OBS is receiving, and how it looks. The preview is 16:9,
+            // so the column narrows on a short window (a maximised window on a
+            // 1366 × 768 laptop) to keep the health strip on screen.
             VerticalLayout {
-                min-width: 420px;
+                min-width: 340px;
                 preferred-width: 540px;
-                max-width: 640px;
+                max-width: min(640px, (root.height - root.beside-preview) * 16 / 9);
                 horizontal-stretch: 1;
-                spacing: 14px;
+                spacing: root.column-gap;
 
                 // Tally: what the screen is doing, in a word and a colour.
                 HorizontalLayout {
@@ -778,17 +870,19 @@ export component AppWindow inherits Window {
                     animate border-color { duration: 150ms; easing: ease-out; }
                     clip: true;
                     // Shrunk to exactly these pixels already: drawn 1:1,
-                    // centred on whole pixels, never rescaled.
+                    // centred on whole pixels. A frame shrunk for a box that
+                    // has since got smaller (as the window opens) is fitted
+                    // in until the next one arrives, never cropped.
                     Image {
-                        width: root.preview.width * 1phx;
-                        height: root.preview.height * 1phx;
+                        width: min(root.preview.width * 1phx, parent.width - 4px);
+                        height: min(root.preview.height * 1phx, parent.height - 4px);
                         x: round((parent.width - self.width) / 2 / 1phx) * 1phx;
                         y: round((parent.height - self.height) / 2 / 1phx) * 1phx;
                         source: root.preview;
-                        image-fit: fill;
+                        image-fit: contain;
                         image-rendering: pixelated;
                         accessible-role: image;
-                        accessible-label: "What OBS is receiving";
+                        accessible-label: root.health == Health.off ? "What's live" : "What OBS is receiving";
                     }
                 }
 
@@ -814,212 +908,264 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                Rectangle {
-                    height: 4px;
+                // Look or Setup. Both fill the same height, so switching
+                // never moves the health strip.
+                HorizontalLayout {
+                    height: 34px;
+                    alignment: start;
+                    Rectangle {
+                        border-radius: 10px;
+                        background: Palette.panel;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        HorizontalLayout {
+                            padding: 3px;
+                            spacing: 2px;
+                            TabButton {
+                                text: "Look";
+                                current: root.settings-tab == SettingsTab.look;
+                                picked => { root.settings-tab = SettingsTab.look; }
+                            }
+                            TabButton {
+                                text: "Setup";
+                                current: root.settings-tab == SettingsTab.setup;
+                                picked => { root.settings-tab = SettingsTab.setup; }
+                            }
+                        }
+                    }
                 }
 
-                Setting {
-                    label: "Text size";
-                    value: round(root.scale) + "%";
-                    Level {
-                        label: "Text size";
-                        minimum: 50;
-                        maximum: 200;
-                        step: 5;
-                        value <=> root.scale;
-                        committed => {
-                            root.restyle();
-                            root.refocus();
-                        }
-                    }
-                }
-                Setting {
-                    label: "Darken";
-                    value: round(root.darken) + "%";
-                    Level {
-                        label: "Darken the background";
-                        minimum: 0;
-                        maximum: 90;
-                        step: 5;
-                        value <=> root.darken;
-                        committed => {
-                            root.restyle();
-                            root.refocus();
-                        }
-                    }
-                }
-                Setting {
-                    label: "Background";
-                    value: "";
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        horizontal-stretch: 1;
-                        for swatch[index] in root.backgrounds: Rectangle {
-                            width: 38px;
-                            height: 28px;
-                            y: 3px;
-                            border-radius: 7px;
-                            border-width: 2px;
-                            border-color: index == root.background-index ? Palette.accent
-                                : pick-background.has-hover ? Palette.muted : Palette.line;
-                            animate border-color { duration: 150ms; easing: ease-out; }
-                            accessible-role: button;
-                            accessible-label: swatch.name;
-                            accessible-checked: index == root.background-index;
-                            Rectangle {
-                                x: 4px;
-                                y: 4px;
-                                width: parent.width - 8px;
-                                height: parent.height - 8px;
-                                border-radius: 4px;
-                                background: @linear-gradient(180deg, swatch.top 0%, swatch.bottom 100%);
-                            }
-                            pick-background := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.background-index = index;
+                VerticalLayout {
+                    // Four rows, whichever tab is showing.
+                    height: root.settings-height;
+                    if root.settings-tab == SettingsTab.look: VerticalLayout {
+                        spacing: root.settings-gap;
+                        Setting {
+                            label: "Text size";
+                            value: round(root.scale) + "%";
+                            Level {
+                                label: "Text size";
+                                minimum: 50;
+                                maximum: 200;
+                                step: 5;
+                                value <=> root.scale;
+                                committed => {
                                     root.restyle();
                                     root.refocus();
                                 }
                             }
                         }
-                    }
-                }
-                Setting {
-                    label: "Reference";
-                    value: root.show-reference ? "Shown" : "Hidden";
-                    HorizontalLayout {
-                        alignment: start;
-                        horizontal-stretch: 1;
-                        Switch {
-                            y: 6px;
-                            label: "Show the reference";
-                            on <=> root.show-reference;
-                            toggled => {
-                                root.restyle();
-                                root.refocus();
+                        Setting {
+                            label: "Darken";
+                            value: round(root.darken) + "%";
+                            Level {
+                                label: "Darken the background";
+                                minimum: 0;
+                                maximum: 90;
+                                step: 5;
+                                value <=> root.darken;
+                                committed => {
+                                    root.restyle();
+                                    root.refocus();
+                                }
                             }
                         }
-                    }
-                }
-
-                Setting {
-                    label: "Output size";
-                    value: "";
-                    if !root.custom-size-open: size-button := Rectangle {
-                        y: 3px;
-                        height: 28px;
-                        horizontal-stretch: 1;
-                        border-radius: 7px;
-                        border-width: 1px;
-                        border-color: Palette.line;
-                        background: size-touch.has-hover ? Palette.hover : Palette.raised;
-                        animate background { duration: 150ms; easing: ease-out; }
-                        accessible-role: button;
-                        accessible-label: "Output size: " + root.output-size + ", " + root.output-size-reason;
-                        accessible-action-default => { size-menu.show(); }
-                        size-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { size-menu.show(); }
-                        }
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: 8px;
-                            Text {
-                                text: root.output-size;
-                                color: Palette.ink;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: root.output-size-reason;
-                                color: Palette.muted;
-                                font-size: 12px;
-                                vertical-alignment: center;
+                        Setting {
+                            label: "Background";
+                            value: "";
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
                                 horizontal-stretch: 1;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: "▾";
-                                color: Palette.muted;
-                                vertical-alignment: center;
+                                for swatch[index] in root.backgrounds: Rectangle {
+                                    width: 38px;
+                                    height: 28px;
+                                    y: 3px;
+                                    border-radius: 7px;
+                                    border-width: 2px;
+                                    border-color: index == root.background-index ? Palette.accent
+                                        : pick-background.has-hover ? Palette.muted : Palette.line;
+                                    animate border-color { duration: 150ms; easing: ease-out; }
+                                    accessible-role: button;
+                                    accessible-label: swatch.name;
+                                    accessible-checked: index == root.background-index;
+                                    Rectangle {
+                                        x: 4px;
+                                        y: 4px;
+                                        width: parent.width - 8px;
+                                        height: parent.height - 8px;
+                                        border-radius: 4px;
+                                        background: @linear-gradient(180deg, swatch.top 0%, swatch.bottom 100%);
+                                    }
+                                    pick-background := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.background-index = index;
+                                            root.restyle();
+                                            root.refocus();
+                                        }
+                                    }
+                                }
                             }
                         }
-                        size-menu := PopupWindow {
-                            x: 0;
-                            y: parent.height + 4px;
-                            width: parent.width;
-                            Rectangle {
-                                border-radius: 8px;
+                        Setting {
+                            label: "Reference";
+                            value: root.show-reference ? "Shown" : "Hidden";
+                            HorizontalLayout {
+                                alignment: start;
+                                horizontal-stretch: 1;
+                                Switch {
+                                    y: 6px;
+                                    label: "Show the reference";
+                                    on <=> root.show-reference;
+                                    toggled => { root.restyle(); }
+                                }
+                            }
+                        }
+                    }
+                    if root.settings-tab == SettingsTab.setup: VerticalLayout {
+                        spacing: root.settings-gap;
+                        alignment: start;
+                        Setting {
+                            label: "NDI";
+                            value: root.ndi-on ? "On" : "Off";
+                            HorizontalLayout {
+                                spacing: 12px;
+                                horizontal-stretch: 1;
+                                Switch {
+                                    y: 6px;
+                                    label: "Send to OBS over NDI";
+                                    on <=> root.ndi-on;
+                                    toggled => { root.switch-ndi(); }
+                                }
+                                Text {
+                                    text: root.ndi-on ? "OBS lists “" + root.ndi-name + "”" : "OBS doesn't get Mirror";
+                                    color: Palette.muted;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Setting {
+                            label: "Output size";
+                            value: "";
+                            if !root.custom-size-open: size-button := Rectangle {
+                                y: 3px;
+                                height: 28px;
+                                horizontal-stretch: 1;
+                                border-radius: 7px;
                                 border-width: 1px;
                                 border-color: Palette.line;
-                                background: Palette.raised;
-                                VerticalLayout {
-                                    padding: 4px;
-                                    if root.monitor-size != "": MenuItem {
-                                        text: root.monitor-size;
-                                        note: "match your monitor";
-                                        checked: root.following-monitor;
-                                        picked => {
-                                            root.match-monitor();
-                                            root.refocus();
-                                        }
+                                background: size-touch.has-hover ? Palette.hover : Palette.raised;
+                                animate background { duration: 150ms; easing: ease-out; }
+                                accessible-role: button;
+                                accessible-label: "Output size: " + root.output-size + ", " + root.output-size-reason;
+                                accessible-action-default => { size-menu.show(); }
+                                size-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { size-menu.show(); }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: root.output-size;
+                                        color: Palette.ink;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
                                     }
-                                    for preset[index] in root.size-presets: MenuItem {
-                                        text: preset;
-                                        checked: index == root.size-preset-index;
-                                        picked => {
-                                            root.choose-size(index);
-                                            root.refocus();
-                                        }
+                                    Text {
+                                        text: root.output-size-reason;
+                                        color: Palette.muted;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
                                     }
-                                    MenuItem {
-                                        text: "Custom…";
-                                        checked: root.size-is-custom;
-                                        picked => {
-                                            root.custom-size-problem = false;
-                                            root.custom-size-open = true;
+                                    Text {
+                                        text: "▾";
+                                        color: Palette.muted;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                size-menu := PopupWindow {
+                                    x: 0;
+                                    y: parent.height + 4px;
+                                    width: parent.width;
+                                    Rectangle {
+                                        border-radius: 8px;
+                                        border-width: 1px;
+                                        border-color: Palette.line;
+                                        background: Palette.raised;
+                                        VerticalLayout {
+                                            padding: 4px;
+                                            if root.monitor-size != "": MenuItem {
+                                                text: root.monitor-size;
+                                                note: "match your monitor";
+                                                checked: root.following-monitor;
+                                                picked => {
+                                                    root.match-monitor();
+                                                    root.refocus();
+                                                }
+                                            }
+                                            for preset[index] in root.size-presets: MenuItem {
+                                                text: preset;
+                                                checked: index == root.size-preset-index;
+                                                picked => {
+                                                    root.choose-size(index);
+                                                    root.refocus();
+                                                }
+                                            }
+                                            MenuItem {
+                                                text: "Custom…";
+                                                checked: root.size-is-custom;
+                                                picked => {
+                                                    root.custom-size-problem = false;
+                                                    root.custom-size-open = true;
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
-                    if root.custom-size-open: HorizontalLayout {
-                        y: 3px;
-                        height: 28px;
-                        spacing: 6px;
-                        horizontal-stretch: 1;
-                        custom-width := NumberBox {
-                            label: "Output width in pixels";
-                            accepted => { custom-height.focus-input(); }
-                            init => { self.focus-input(); }
-                        }
-                        Text {
-                            text: "×";
-                            color: Palette.muted;
-                            vertical-alignment: center;
-                        }
-                        custom-height := NumberBox {
-                            label: "Output height in pixels";
-                            accepted => {
-                                if (root.custom-size(custom-width.text, self.text)) {
-                                    root.custom-size-open = false;
-                                    root.refocus();
-                                } else {
-                                    root.custom-size-problem = true;
+                            if root.custom-size-open: HorizontalLayout {
+                                y: 3px;
+                                height: 28px;
+                                spacing: 6px;
+                                horizontal-stretch: 1;
+                                custom-width := NumberBox {
+                                    label: "Output width in pixels";
+                                    accepted => { custom-height.focus-input(); }
+                                    init => { self.focus-input(); }
+                                }
+                                Text {
+                                    text: "×";
+                                    color: Palette.muted;
+                                    vertical-alignment: center;
+                                }
+                                custom-height := NumberBox {
+                                    label: "Output height in pixels";
+                                    accepted => {
+                                        if (root.custom-size(custom-width.text, self.text)) {
+                                            root.custom-size-open = false;
+                                            root.refocus();
+                                        } else {
+                                            root.custom-size-problem = true;
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: root.custom-size-problem ? root.size-limits : "Enter to use, Esc to cancel";
+                                    color: root.custom-size-problem ? Palette.warn : Palette.muted;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
                                 }
                             }
-                        }
-                        Text {
-                            text: root.custom-size-problem ? root.size-limits : "Enter to use, Esc to cancel";
-                            color: root.custom-size-problem ? Palette.warn : Palette.muted;
-                            font-size: 12px;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
                         }
                     }
                 }
@@ -1060,7 +1206,11 @@ export component AppWindow inherits Window {
                                 border-radius: 5px;
                                 background: root.health == Health.sending ? Palette.ok
                                     : root.health == Health.down ? Palette.tally
+                                    : root.health == Health.off ? transparent
                                     : root.health == Health.starting ? Palette.muted : Palette.warn;
+                                // Off is a hollow mark: nothing wrong, nothing sent.
+                                border-width: root.health == Health.off ? 2px : 0px;
+                                border-color: Palette.muted;
                             }
                         }
                         VerticalLayout {
@@ -1070,7 +1220,8 @@ export component AppWindow inherits Window {
                             Text {
                                 text: root.health-title;
                                 font-weight: 700;
-                                color: root.health == Health.retrying ? Palette.warn : Palette.ink;
+                                color: root.health == Health.retrying ? Palette.warn
+                                    : root.health == Health.off ? Palette.ink-2 : Palette.ink;
                                 overflow: elide;
                             }
                             if root.health-detail != "": Text {

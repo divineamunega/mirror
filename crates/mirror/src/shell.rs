@@ -1,14 +1,24 @@
 //! Runs the engine against the real world: reads chapters from the Bibles,
-//! saves what's live, and hands each published snapshot to the output.
+//! saves what's live and the setup, and hands both to the outputs.
 
 use mirror_bible::Library;
 use mirror_core::engine::{Engine, Input, Output};
 use mirror_core::live::Live;
+use mirror_core::setup::Setup;
 
 use crate::store::{SaveError, Saved, Store};
 
-/// Gets every published snapshot, in order.
-pub type Publish = Box<dyn FnMut(&Live) + Send>;
+/// What the shell hands the outputs.
+#[derive(Clone, Copy, Debug)]
+pub enum Outgoing<'a> {
+    /// A newly published snapshot.
+    Live(&'a Live),
+    /// A change to which outputs are on.
+    Setup(Setup),
+}
+
+/// Gets everything for the outputs, in order.
+pub type Publish = Box<dyn FnMut(Outgoing<'_>) + Send>;
 
 pub struct Shell {
     engine: Engine,
@@ -29,7 +39,8 @@ impl std::fmt::Debug for Shell {
 }
 
 impl Shell {
-    /// Comes back showing whatever was live when Mirror last stopped.
+    /// Comes back showing whatever was live when Mirror last stopped, with
+    /// the same setup. The outputs are started with [`Shell::engine`]'s.
     #[must_use]
     pub fn new(library: Library, store: Store, publish: Publish) -> Self {
         let saved = store.load();
@@ -42,7 +53,7 @@ impl Shell {
             .unwrap_or_default()
             .to_owned();
         Self {
-            engine: Engine::new(saved.live.clone(), version),
+            engine: Engine::new(saved.live.clone(), saved.setup, version),
             library,
             store,
             saved,
@@ -85,7 +96,8 @@ impl Shell {
                         request,
                         result: self.library.lookup(&version, book, chapter),
                     }),
-                    Output::Publish(live) => (self.publish)(&live),
+                    Output::Publish(live) => (self.publish)(Outgoing::Live(&live)),
+                    Output::Setup(setup) => (self.publish)(Outgoing::Setup(setup)),
                 }
             }
         }
@@ -95,6 +107,7 @@ impl Shell {
     fn save(&mut self) {
         let now = Saved {
             live: self.engine.live().clone(),
+            setup: *self.engine.setup(),
             version: Some(self.engine.navigator().version().to_owned())
                 .filter(|version| !version.is_empty()),
         };

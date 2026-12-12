@@ -24,6 +24,7 @@ use mirror_core::live::{Background, Command, Live, Look, ReferenceLine, Rgb, Sli
 use mirror_core::machine::{Millis, Named, StateMachine};
 use mirror_core::navigator::{LookupError, NavEffect, NavEvent, Navigator, RequestId};
 use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
+use mirror_core::setup::{Setup, SetupEvent, Switch};
 
 type Edge = (&'static str, &'static str, &'static str);
 
@@ -171,7 +172,7 @@ fn navigator() {
 
 #[test]
 fn output_link() {
-    let (start, _) = Link::begin();
+    let (start, _) = Link::begin(Switch::On);
     let observed = explore(
         (start, ()),
         |_, ()| {
@@ -190,6 +191,8 @@ fn output_link() {
                 LinkEvent::Tick(Millis(1_100)),
                 LinkEvent::Tick(Millis(60_000)),
                 LinkEvent::Retry,
+                LinkEvent::SwitchOff,
+                LinkEvent::SwitchOn,
             ]
         },
         |link, event| {
@@ -239,4 +242,19 @@ fn output_size() {
         |output, event| (output.step(event), (), 0),
     );
     assert_matches_table::<OutputSize>(&observed);
+}
+
+#[test]
+fn setup() {
+    let observed = explore(
+        (Setup::default(), ()),
+        |_, ()| {
+            vec![
+                SetupEvent::SwitchNdi(Switch::Off),
+                SetupEvent::SwitchNdi(Switch::On),
+            ]
+        },
+        |setup, event| (setup.step(event), (), 0),
+    );
+    assert_matches_table::<Setup>(&observed);
 }

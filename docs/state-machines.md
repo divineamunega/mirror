@@ -67,7 +67,7 @@ stateDiagram-v2
 
 ## Output link
 
-Keeps an output running: failures retry forever with a capped backoff.
+Keeps an output running: failures retry forever with a capped backoff, until the operator switches it off.
 
 ```mermaid
 stateDiagram-v2
@@ -80,6 +80,11 @@ stateDiagram-v2
     backoff --> unavailable: missing
     unavailable --> unavailable: missing
     unavailable --> starting: retry
+    starting --> off: switch off
+    running --> off: switch off
+    backoff --> off: switch off
+    unavailable --> off: switch off
+    off --> starting: switch on
 ```
 
 ## Frame pacing
@@ -109,4 +114,16 @@ stateDiagram-v2
     monitor --> chosen: choose
     chosen --> chosen: choose
     chosen --> monitor: match monitor
+```
+
+## Setup
+
+Which outputs are on. Saved apart from live, and never changes what's on screen.
+
+```mermaid
+stateDiagram-v2
+    state "ndi off" as ndi_off
+    state "ndi on" as ndi_on
+    ndi_on --> ndi_off: switch ndi
+    ndi_off --> ndi_on: switch ndi
 ```
