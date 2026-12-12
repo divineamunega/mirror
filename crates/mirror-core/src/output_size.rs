@@ -10,7 +10,8 @@ use crate::layout::Size;
 use crate::live::OutOfRange;
 use crate::machine::{Named, StateMachine, Transition, edge};
 
-/// A frame size Mirror can draw and NDI can carry.
+/// A frame size Mirror can draw and NDI can carry: always even, since NDI
+/// drops an odd column or row (and OBS only takes even canvas sizes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Size", into = "Size")]
 pub struct FrameSize(Size);
@@ -50,13 +51,18 @@ impl FrameSize {
         }),
     ];
 
-    /// Fails for a size smaller than 640×360 or larger than 7680×4320.
+    /// Rounds an odd width or height down to even. Fails for a size smaller
+    /// than 640×360 or larger than 7680×4320.
     pub fn new(size: Size) -> Result<Self, OutOfRange> {
         let fits =
             |length: u32, smallest: u32, largest: u32| (smallest..=largest).contains(&length);
+        let even = Size {
+            width: size.width & !1,
+            height: size.height & !1,
+        };
         (fits(size.width, Self::SMALLEST.width, Self::LARGEST.width)
             && fits(size.height, Self::SMALLEST.height, Self::LARGEST.height))
-        .then_some(Self(size))
+        .then_some(Self(even))
         .ok_or(OutOfRange)
     }
 

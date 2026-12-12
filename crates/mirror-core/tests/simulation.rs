@@ -11,6 +11,7 @@
 //! - a verse on screen is a real verse from the Bible
 //! - changing the output size never changes what's on screen or how it looks
 //! - a size the operator chose is never replaced by the monitor's
+//! - every frame size is even, as NDI and OBS need
 //! - switching an output on or off never changes or publishes what's live
 //! - a restart comes back with the outputs switched as they were
 
@@ -114,7 +115,16 @@ fn operator_input(rng: &mut ChaCha8Rng) -> Input {
         6 => Input::Clear,
         7 => Input::ToggleBlack,
         8 => {
-            let size = FrameSize::PRESETS[rng.random_range(0..FrameSize::PRESETS.len())];
+            let size = if rng.random_bool(0.5) {
+                FrameSize::PRESETS[rng.random_range(0..FrameSize::PRESETS.len())]
+            } else {
+                // Any size at all, as typed or as an odd monitor reports it.
+                FrameSize::new(mirror_core::layout::Size {
+                    width: rng.random_range(640..=7680),
+                    height: rng.random_range(360..=4320),
+                })
+                .unwrap()
+            };
             Input::Resize(match rng.random_range(0..3) {
                 0 => SizeEvent::MonitorFound(size),
                 1 => SizeEvent::Choose(size),
@@ -165,6 +175,11 @@ fn check_operator_step(
             "{context}: black was lifted without toggling it"
         );
     }
+    let frame = after.size.frame().size();
+    assert!(
+        frame.width.is_multiple_of(2) && frame.height.is_multiple_of(2),
+        "{context}: an uneven frame size {frame:?}"
+    );
     if let Input::Resize(event) = input {
         assert_eq!(
             (&after.screen, &after.look),
