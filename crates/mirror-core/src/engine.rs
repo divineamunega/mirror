@@ -1,6 +1,7 @@
 //! The operator's side of Mirror as one pure value: the navigator feeds the
-//! live screen, and the setup decides where the Display goes. The shell turns operator input and lookup replies into
-//! [`Input`]s and carries out the [`Output`]s.
+//! live screen, and the setup decides where the Display goes. The shell
+//! turns operator input, monitors and lookup replies into [`Input`]s and
+//! carries out the [`Output`]s.
 
 use crate::display::{Display, DisplayEffect, DisplayEvent, Monitors};
 use crate::live::{Command, Live, LiveEffect, Look};

@@ -57,7 +57,7 @@ impl Monitors {
 
     /// Whether `monitor` is the one Mirror's window is on.
     #[must_use]
-    pub fn is_operators(&self, monitor: &MonitorId) -> bool {
+    pub fn is_operators_monitor(&self, monitor: &MonitorId) -> bool {
         self.operator.as_ref() == Some(monitor)
     }
 }
