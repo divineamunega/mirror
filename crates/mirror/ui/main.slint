@@ -377,7 +377,8 @@ component Setting inherits HorizontalLayout {
         vertical-alignment: center;
     }
     @children
-    Text {
+    // Rows without a value (Background, Output size) give its room to the control.
+    if root.value != "": Text {
         text: root.value;
         width: 52px;
         color: Palette.muted;
@@ -392,7 +393,8 @@ export component AppWindow inherits Window {
     preferred-width: 1280px;
     preferred-height: 780px;
     min-width: 980px;
-    min-height: 640px;
+    // Small enough for a 1366 × 768 laptop at 125% scaling, maximised.
+    min-height: 520px;
     background: Palette.bg;
     default-font-size: 14px;
 
@@ -470,13 +472,18 @@ export component AppWindow inherits Window {
     callback preview-resized();
 
     property <length> row-height: 58px;
+    // On a short window everything but the preview tightens up, so the
+    // health strip always stays on screen.
+    property <bool> compact: root.height < 640px;
+    property <length> edge: root.compact ? 12px : 20px;
+    property <length> health-height: root.compact ? 56px : 72px;
     // The right column's heights, besides the preview's: padding, the tally,
     // the Black and Clear actions, the Look / Setup tabs, the settings and
     // the health strip, with a gap between each.
-    property <length> column-gap: 12px;
-    property <length> settings-gap: 10px;
+    property <length> column-gap: root.compact ? 8px : 12px;
+    property <length> settings-gap: root.compact ? 4px : 10px;
     property <length> settings-height: 4 * 34px + 3 * root.settings-gap;
-    property <length> beside-preview: 2 * 20px + 26px + 44px + 34px + root.settings-height + 72px + 6 * root.column-gap;
+    property <length> beside-preview: 2 * root.edge + 26px + 44px + 34px + root.settings-height + root.health-height + 6 * root.column-gap;
 
     // Keeps the cursor's row in view with a row of context either side, so
     // the operator always sees what Down will show next.
@@ -569,7 +576,7 @@ export component AppWindow inherits Window {
             y: 0;
             width: parent.width;
             height: parent.height;
-            padding: 20px;
+            padding: root.edge;
             spacing: 20px;
 
             // Finding verses.
@@ -791,7 +798,20 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                HorizontalLayout {
+                // A failed save takes the hints' place: it's seen without
+                // moving anything.
+                if root.save-problem != "": Text {
+                    height: 22px;
+                    text: "⚠ " + root.save-problem;
+                    color: Palette.warn;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: text;
+                    accessible-label: root.save-problem;
+                }
+                if root.save-problem == "": HorizontalLayout {
                     spacing: 18px;
                     height: 22px;
                     Hint {
@@ -822,7 +842,8 @@ export component AppWindow inherits Window {
 
             // What OBS is receiving, and how it looks. The preview is 16:9,
             // so the column narrows on a short window (a maximised window on a
-            // 1366 × 768 laptop) to keep the health strip on screen.
+            // 1366 × 768 laptop) to keep the health strip on screen; shorter
+            // still, the preview shrinks inside the column.
             VerticalLayout {
                 min-width: 340px;
                 preferred-width: 540px;
@@ -861,28 +882,32 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                preview-box := Rectangle {
-                    height: self.width * 9 / 16;
-                    border-radius: 6px;
-                    background: #000;
-                    border-width: 2px;
-                    border-color: root.on-air == OnAir.showing ? Palette.tally : Palette.line;
-                    animate border-color { duration: 150ms; easing: ease-out; }
-                    clip: true;
-                    // Shrunk to exactly these pixels already: drawn 1:1,
-                    // centred on whole pixels. A frame shrunk for a box that
-                    // has since got smaller (as the window opens) is fitted
-                    // in until the next one arrives, never cropped.
-                    Image {
-                        width: min(root.preview.width * 1phx, parent.width - 4px);
-                        height: min(root.preview.height * 1phx, parent.height - 4px);
+                Rectangle {
+                    height: min(self.width * 9 / 16, max(120px, root.height - root.beside-preview));
+                    preview-box := Rectangle {
+                        width: parent.height * 16 / 9;
                         x: round((parent.width - self.width) / 2 / 1phx) * 1phx;
-                        y: round((parent.height - self.height) / 2 / 1phx) * 1phx;
-                        source: root.preview;
-                        image-fit: contain;
-                        image-rendering: pixelated;
-                        accessible-role: image;
-                        accessible-label: root.health == Health.off ? "What's live" : "What OBS is receiving";
+                        border-radius: 6px;
+                        background: #000;
+                        border-width: 2px;
+                        border-color: root.on-air == OnAir.showing ? Palette.tally : Palette.line;
+                        animate border-color { duration: 150ms; easing: ease-out; }
+                        clip: true;
+                        // Shrunk to exactly these pixels already: drawn 1:1,
+                        // centred on whole pixels. A frame shrunk for a box that
+                        // has since got smaller (as the window opens) is fitted
+                        // in until the next one arrives, never cropped.
+                        Image {
+                            width: min(root.preview.width * 1phx, parent.width - 4px);
+                            height: min(root.preview.height * 1phx, parent.height - 4px);
+                            x: round((parent.width - self.width) / 2 / 1phx) * 1phx;
+                            y: round((parent.height - self.height) / 2 / 1phx) * 1phx;
+                            source: root.preview;
+                            image-fit: contain;
+                            image-rendering: pixelated;
+                            accessible-role: image;
+                            accessible-label: root.health == Health.off ? "What's live" : "What OBS is receiving";
+                        }
                     }
                 }
 
@@ -973,14 +998,18 @@ export component AppWindow inherits Window {
                         Setting {
                             label: "Background";
                             value: "";
+                            // The swatches narrow together when the column does.
                             HorizontalLayout {
                                 spacing: 8px;
+                                padding-top: 3px;
+                                padding-bottom: 3px;
                                 alignment: start;
                                 horizontal-stretch: 1;
                                 for swatch[index] in root.backgrounds: Rectangle {
-                                    width: 38px;
-                                    height: 28px;
-                                    y: 3px;
+                                    min-width: 24px;
+                                    preferred-width: 38px;
+                                    max-width: 38px;
+                                    horizontal-stretch: 1;
                                     border-radius: 7px;
                                     border-width: 2px;
                                     border-color: index == root.background-index ? Palette.accent
@@ -1174,16 +1203,9 @@ export component AppWindow inherits Window {
                     vertical-stretch: 1;
                 }
 
-                if root.save-problem != "": Text {
-                    text: root.save-problem;
-                    color: Palette.warn;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
-
                 // Output status. Fixed height, so trouble never moves anything.
                 Rectangle {
-                    height: 72px;
+                    height: root.health-height;
                     border-radius: 10px;
                     border-width: 1px;
                     border-color: root.health == Health.down ? Palette.tally

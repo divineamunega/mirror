@@ -52,7 +52,8 @@ scaling.
 2. In OBS, open **Settings → Video** and check **Base (Canvas) Resolution**.
    - If it matches Mirror's output size, you're done.
    - If not, click Mirror's **Output size** and pick the canvas size, or
-     **Custom…** and type it (Enter to use it). The change is immediate: OBS
+     **Custom…** and type it (Enter to use it; an odd number is rounded down
+     to even, as OBS does). The change is immediate: OBS
      keeps the source, and whatever is live stays live. Mirror remembers it.
 3. Judge sharpness in a full-size view: right-click the preview →
    **Fullscreen Projector**. The small preview inside OBS is always scaled

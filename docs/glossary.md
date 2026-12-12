@@ -51,7 +51,8 @@ own, and every output that's on shows the same live and the same frame:
 
 **Output size.** The size of the frames OBS receives, such as 1920×1080.
 It matches the primary monitor until the operator picks one (a preset or a
-custom size); a size the operator picks always wins. Text is sharpest when it
+custom size); a size the operator picks always wins. Always even, as NDI and
+OBS need: an odd width or height is rounded down. Text is sharpest when it
 matches OBS's canvas.
 
 **Setup.** Which outputs are on, and the output size: chosen before a

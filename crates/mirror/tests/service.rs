@@ -36,9 +36,14 @@ const SIZE: Size = Size {
     width: 640,
     height: 360,
 };
-/// An uneven size, as on a 1366×768 laptop, picked mid-service.
-const RESIZED: Size = Size {
+/// An uneven size, as half a 1366×768 laptop, picked mid-service. NDI (and
+/// OBS) only carry even sizes, so OBS gets it rounded down: [`RESIZED`].
+const UNEVEN: Size = Size {
     width: 683,
+    height: 384,
+};
+const RESIZED: Size = Size {
+    width: 682,
     height: 384,
 };
 
@@ -230,7 +235,7 @@ fn obs_receives_the_verse_the_operator_finds() {
 
     // Picking a new size mid-service: the same source, still black, at the new size.
     shell.handle(Input::Resize(SizeEvent::Choose(
-        FrameSize::new(RESIZED).unwrap(),
+        FrameSize::new(UNEVEN).unwrap(),
     )));
     assert!(matches!(shell.engine().live().screen, Screen::Black { .. }));
     let resized = drawn(&shell, RESIZED);
