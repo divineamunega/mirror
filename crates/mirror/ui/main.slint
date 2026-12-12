@@ -1,6 +1,6 @@
 // The operator's control window. Typing always goes to the search box and
 // Up/Down always move between verses, whatever was clicked last. The preview
-// is the frame OBS is receiving. Output trouble takes over the status strip.
+// is the frame NDI is sending. Output trouble takes over the status strip.
 // Setup (which outputs are on, the output size, the Display's monitor) sits
 // behind its own tab, away from the live controls, so it can't be hit by
 // accident mid-service. The Display itself is a second window, at the end.
@@ -449,7 +449,7 @@ export component AppWindow inherits Window {
     in property <[MonitorRow]> monitors;
     in property <string> monitor-label;
     in property <string> monitor-note;
-    // The NDI source name OBS lists.
+    // The NDI source name receivers (OBS, vMix…) list.
     in property <string> ndi-name: "Mirror";
     property <SettingsTab> settings-tab: SettingsTab.look;
 
@@ -736,7 +736,7 @@ export component AppWindow inherits Window {
                                     padding-left: 12px;
                                     padding-right: 20px;
                                     spacing: 10px;
-                                    // On-air mark: the verse OBS is showing.
+                                    // On-air mark: the verse that's live.
                                     Rectangle {
                                         width: 8px;
                                         Rectangle {
@@ -869,7 +869,7 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // What OBS is receiving, and how it looks. The preview is 16:9,
+            // What NDI is sending, and how it looks. The preview is 16:9,
             // so the column narrows on a short window (a maximised window on a
             // 1366 × 768 laptop) to keep the health strip on screen; shorter
             // still, the preview shrinks inside the column.
@@ -935,7 +935,7 @@ export component AppWindow inherits Window {
                             image-fit: contain;
                             image-rendering: pixelated;
                             accessible-role: image;
-                            accessible-label: root.health == Health.off ? "What's live" : "What OBS is receiving";
+                            accessible-label: root.health == Health.off ? "What's live" : "What NDI is sending";
                         }
                     }
                 }
@@ -1092,12 +1092,12 @@ export component AppWindow inherits Window {
                                 horizontal-stretch: 1;
                                 Switch {
                                     y: 6px;
-                                    label: "Send to OBS over NDI";
+                                    label: "Send over NDI";
                                     on <=> root.ndi-on;
                                     toggled => { root.switch-ndi(); }
                                 }
                                 Text {
-                                    text: root.ndi-on ? "Source “" + root.ndi-name + "” for OBS" : "OBS doesn't get Mirror";
+                                    text: root.ndi-on ? "Source “" + root.ndi-name + "” for OBS, vMix and others" : "Not sent over NDI";
                                     color: Palette.muted;
                                     font-size: 12px;
                                     vertical-alignment: center;

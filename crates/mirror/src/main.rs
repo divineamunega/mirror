@@ -1,5 +1,5 @@
-//! Mirror: Bible verses for church services, sent to OBS over NDI, or shown
-//! full screen on a monitor (the Display).
+//! Mirror: Bible verses for church services, sent over NDI to any receiver
+//! (OBS, vMix and the like), or shown full screen on a monitor (the Display).
 
 // Release builds are a windowed app on Windows: no console window behind it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -51,13 +51,15 @@ use ui::{AppWindow, Health, MonitorRow, OnAir, Panel, Swatch, VerseRow};
 const WATCH_MONITORS: Duration = Duration::from_secs(1);
 
 const USAGE: &str = "\
-Mirror: Bible verses for church services, sent to OBS over NDI.
+Mirror: Bible verses for church services, sent over NDI to OBS, vMix,
+ProPresenter or anything else that receives NDI, or shown full screen on a
+monitor.
 
 Usage: mirror [options]
 
   --bibles <folder>   OpenLP Bible files (.sqlite)   [default: <data>/bibles]
   --state <file>      where Mirror remembers what's live [default: <data>/live.json]
-  --name <name>       the NDI source name OBS lists   [default: Mirror]
+  --name <name>       the NDI source name receivers list [default: Mirror]
   --size <WxH>        the output frame size, as if picked in the window
                       [default: the monitor's size, or what was last picked]
   --help              show this
@@ -816,12 +818,12 @@ fn show_health(window: &AppWindow, health: &OutputHealth, name: &str) {
         OutputHealth::Starting => (Health::Starting, "Starting NDI…".to_owned(), String::new()),
         OutputHealth::Sending { receivers: 0, .. } => (
             Health::Unwatched,
-            "Sending, but OBS isn't receiving".to_owned(),
-            format!("In OBS, add an NDI Source and pick “{name}”"),
+            "Sending, but nothing is receiving".to_owned(),
+            format!("In OBS, vMix or ProPresenter, add the NDI source “{name}”"),
         ),
         OutputHealth::Sending { receivers, size } => (
             Health::Sending,
-            "Sending to OBS".to_owned(),
+            "Sending over NDI".to_owned(),
             format!(
                 "“{name}” · {} × {} · {receivers} {}",
                 size.width,
@@ -846,7 +848,7 @@ fn show_health(window: &AppWindow, health: &OutputHealth, name: &str) {
         OutputHealth::Off => (
             Health::Off,
             "NDI is off".to_owned(),
-            "OBS doesn't get Mirror. Switch NDI on under Setup.".to_owned(),
+            "Nothing receives Mirror over NDI. Switch it on under Setup.".to_owned(),
         ),
     };
     window.set_health(state);

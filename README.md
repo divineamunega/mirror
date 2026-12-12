@@ -4,7 +4,9 @@
 
 Mirror puts Bible verses on screen during church services. The operator types
 a reference (`jn 3 16`), moves through verses with the arrow keys, and Mirror
-sends each verse to OBS as an NDI source, crossfaded, at 1080p.
+sends each verse as an NDI source, crossfaded, at 1080p, for OBS, vMix,
+ProPresenter or anything else that receives NDI. Without any of those, it can
+fill a projector itself.
 
 ## Install
 
@@ -18,11 +20,11 @@ Download the installer for your computer from the
 
 Mirror comes with the KJV, ASV and WEB, so it works straight away. Then:
 
-1. Install [NDI Tools](https://ndi.video/tools/) (for the NDI runtime) and the
-   [DistroAV](https://github.com/DistroAV/DistroAV) plugin for OBS.
-2. Start Mirror, then in OBS add an NDI Source and pick "Mirror". The
-   [OBS setup guide](docs/user/obs-setup.md) walks through it, including
-   getting the text sharp.
+1. Install [NDI Tools](https://ndi.video/tools/) (for the NDI runtime).
+2. Start Mirror, then add the NDI source "Mirror" in your software. There are
+   guides for [OBS](docs/user/obs-setup.md), [vMix](docs/user/vmix-setup.md)
+   and [ProPresenter](docs/user/propresenter-setup.md), including getting the
+   text sharp; [start here](docs/user/README.md) for anything else.
 3. For other versions your church is licensed to use, put OpenLP Bible files
    (`.sqlite`) in Mirror's Bibles folder: `%APPDATA%\Mirror\bibles` on Windows,
    `~/.local/share/mirror/bibles` on Linux.
