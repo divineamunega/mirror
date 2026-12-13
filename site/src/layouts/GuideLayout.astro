@@ -1,0 +1,122 @@
+---
+import type { MarkdownHeading } from "astro";
+import BaseLayout from "./BaseLayout.astro";
+import { GUIDES, type GuideMeta } from "../lib/guides";
+
+interface Props {
+  guide: GuideMeta;
+  headings: MarkdownHeading[];
+}
+
+const { guide, headings } = Astro.props;
+const currentIndex = GUIDES.findIndex((g) => g.slug === guide.slug);
+const prevGuide = currentIndex > 0 ? GUIDES[currentIndex - 1] : null;
+const nextGuide =
+  currentIndex >= 0 && currentIndex < GUIDES.length - 1
+    ? GUIDES[currentIndex + 1]
+    : null;
+const tocHeadings = headings.filter((h) => h.depth === 2);
+---
+
+<BaseLayout
+  title={`${guide.title} | Mirror`}
+  description={guide.summary}
+  currentPath={guide.href}
+>
+  <div class="container guides-shell">
+    <details class="guides-mobile-nav">
+      <summary>Setup guides ({guide.navTitle})</summary>
+      <ul>
+        {
+          GUIDES.map((item) => (
+            <li>
+              <a
+                class="guides-sidebar__link"
+                href={item.href}
+                aria-current={item.slug === guide.slug ? "page" : undefined}
+              >
+                <span>{item.navTitle}</span>
+                <span class="guides-sidebar__meta">{item.duration}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </details>
+
+    <div class="guides-grid">
+      <aside class="guides-sidebar" aria-label="Setup guides">
+        <p class="guides-sidebar__heading">Setup guides</p>
+        <ul class="guides-sidebar__list">
+          {
+            GUIDES.map((item) => (
+              <li>
+                <a
+                  class="guides-sidebar__link"
+                  href={item.href}
+                  aria-current={item.slug === guide.slug ? "page" : undefined}
+                >
+                  <span>{item.navTitle}</span>
+                  <span class="guides-sidebar__meta">{item.duration}</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </aside>
+
+      <article class="guide-article">
+        <header class="guide-article__header">
+          <h1 class="guide-article__title">{guide.title}</h1>
+          <p class="guide-article__sub">
+            {
+              guide.duration === "Start here"
+                ? "NDI and Display setup overview"
+                : `Setup time: about ${guide.duration}`
+            }
+          </p>
+        </header>
+
+        <div class="guide-prose">
+          <slot />
+        </div>
+
+        <nav class="guide-pager" aria-label="Other guides">
+          {
+            prevGuide ? (
+              <a class="guide-pager__link" href={prevGuide.href}>
+                <span class="guide-pager__dir">Previous guide</span>
+                <span class="guide-pager__title">{prevGuide.navTitle}</span>
+              </a>
+            ) : (
+              <span />
+            )
+          }
+          {
+            nextGuide && (
+              <a class="guide-pager__link" href={nextGuide.href}>
+                <span class="guide-pager__dir">Next guide</span>
+                <span class="guide-pager__title">{nextGuide.navTitle}</span>
+              </a>
+            )
+          }
+        </nav>
+      </article>
+
+      {
+        tocHeadings.length > 0 && (
+          <nav class="guides-toc" aria-label="On this page">
+            <p class="guides-toc__heading">On this page</p>
+            <ul class="guides-toc__list">
+              {tocHeadings.map((h) => (
+                <li>
+                  <a href={`#${h.slug}`}>{h.text}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )
+      }
+    </div>
+  </div>
+</BaseLayout>

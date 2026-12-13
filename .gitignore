@@ -1,3 +1,6 @@
 /target
 node_modules/
 /mutants.out*/
+/site/dist/
+/site/.astro/
+

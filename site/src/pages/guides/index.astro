@@ -1,0 +1,17 @@
+---
+import { getEntry, render } from "astro:content";
+import GuideLayout from "../../layouts/GuideLayout.astro";
+import { enhanceGuideHtml, getGuideMeta } from "../../lib/guides";
+
+const meta = getGuideMeta("");
+const entry = await getEntry("guides", meta.entryId);
+if (!entry || !entry.rendered) {
+  throw new Error(`Missing rendered guide entry: ${meta.entryId}`);
+}
+const { headings } = await render(entry);
+const html = enhanceGuideHtml(entry.rendered.html);
+---
+
+<GuideLayout guide={meta} headings={headings}>
+  <Fragment set:html={html} />
+</GuideLayout>

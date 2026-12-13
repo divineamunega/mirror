@@ -12,6 +12,7 @@ on:
       # Writing that no build or test reads. Anything else still runs.
       - "!**.md"
       - "!docs/**"
+      - "!site/**"
       - "!LICENSE-*"
       - "!.github/ISSUE_TEMPLATE/**"
       - "!.github/dependabot.yml"
@@ -21,6 +22,7 @@ on:
       # Writing that no build or test reads. Anything else still runs.
       - "!**.md"
       - "!docs/**"
+      - "!site/**"
       - "!LICENSE-*"
       - "!.github/ISSUE_TEMPLATE/**"
       - "!.github/dependabot.yml"
