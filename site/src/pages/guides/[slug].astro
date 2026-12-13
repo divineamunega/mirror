@@ -1,0 +1,24 @@
+---
+import { getEntry, render } from "astro:content";
+import GuideLayout from "../../layouts/GuideLayout.astro";
+import { enhanceGuideHtml, GUIDES, getGuideMeta } from "../../lib/guides";
+
+export function getStaticPaths() {
+  return GUIDES.filter((g) => g.slug !== "").map((g) => ({
+    params: { slug: g.slug },
+  }));
+}
+
+const { slug } = Astro.params;
+const meta = getGuideMeta(slug);
+const entry = await getEntry("guides", meta.entryId);
+if (!entry || !entry.rendered) {
+  throw new Error(`Missing rendered guide entry: ${meta.entryId}`);
+}
+const { headings } = await render(entry);
+const html = enhanceGuideHtml(entry.rendered.html);
+---
+
+<GuideLayout guide={meta} headings={headings}>
+  <Fragment set:html={html} />
+</GuideLayout>

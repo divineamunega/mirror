@@ -1,0 +1,63 @@
+---
+import { GUIDES } from "../lib/guides";
+import { ALL_RELEASES_PAGE, REPO_URL } from "../lib/release";
+---
+
+<footer class="site-footer">
+  <div class="container site-footer__grid">
+    <div class="site-footer__brand">
+      <a class="brand-link" href="/" aria-label="Mirror home">
+        <img
+          class="brand-link__mark"
+          src="/icon.svg"
+          width="24"
+          height="24"
+          alt=""
+        />
+        <span>Mirror</span>
+      </a>
+      <p class="site-footer__note">
+        Put Bible verses on your church screens, projector, or livestream. Free
+        and open source.
+      </p>
+    </div>
+
+    <div>
+      <p class="site-footer__col-title">Setup guides</p>
+      <ul class="site-footer__list">
+        {
+          GUIDES.map((guide) => (
+            <li>
+              <a href={guide.href}>{guide.navTitle}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <div>
+      <p class="site-footer__col-title">Project</p>
+      <ul class="site-footer__list">
+        <li>
+          <a href={ALL_RELEASES_PAGE} target="_blank" rel="noopener noreferrer">
+            All releases
+          </a>
+        </li>
+        <li>
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            Source on GitHub
+          </a>
+        </li>
+        <li>
+          <a
+            href={`${REPO_URL}/issues`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Report a problem
+          </a>
+        </li>
+      </ul>
+    </div>
+  </div>
+</footer>

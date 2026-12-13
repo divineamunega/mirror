@@ -7,6 +7,9 @@ extend-exclude = [
   "crates/mirror-render/tests/golden/",
   "assets/fonts/",
   "*.svg",
+  "site/dist/",
+  "site/.astro/",
+  "site/pnpm-lock.yaml",
 ]
 
 [default.extend-words]

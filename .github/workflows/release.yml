@@ -24,6 +24,7 @@ on:
       # Writing that no build or test reads. Anything else still runs.
       - "!**.md"
       - "!docs/**"
+      - "!site/**"
       - "!LICENSE-*"
       - "!.github/ISSUE_TEMPLATE/**"
       - "!.github/dependabot.yml"
@@ -119,3 +120,21 @@ jobs:
               --title "Mirror $GITHUB_REF_NAME" --generate-notes ||
             gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null
           gh release upload "$GITHUB_REF_NAME" upload/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  rebuild-site:
+    name: Rebuild website for new release
+    needs: [build]
+    if: always() && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Trigger Cloudflare Pages deploy hook
+        env:
+          DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "CLOUDFLARE_DEPLOY_HOOK secret is not set; skipping site rebuild."
+            exit 0
+          fi
+          curl -fsS -X POST "$DEPLOY_HOOK"
+

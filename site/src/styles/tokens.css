@@ -1,0 +1,89 @@
+:root {
+  color-scheme: dark;
+
+  /* Spacing rhythm */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 136px;
+
+  /* Type scale */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-display-s: clamp(2.125rem, 3.4vw + 0.75rem, 3.5rem);
+  --text-display: clamp(2.875rem, 5.2vw + 0.85rem, 5.25rem);
+  --text-section: clamp(2rem, 2.7vw + 0.9rem, 3.35rem);
+  --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.5rem);
+  --text-lead: clamp(1.0625rem, 0.45vw + 0.95rem, 1.3125rem);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* Layout */
+  --container: 1360px;
+  --gutter: 48px;
+  --gap-columns: 32px;
+  --section-gap-s: 96px;
+  --section-gap: 136px;
+  --section-gap-l: 168px;
+  --nav-height: 72px;
+
+  /* Z-index layers */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-toast: 500;
+
+  /* Palette — every hue derived strictly from site/public/icon.svg */
+  --color-paper: oklch(15.5% 0.008 250);       /* #0C0F11 logo tile */
+  --color-paper-2: oklch(18.6% 0.013 256);     /* lifted obsidian */
+  --color-paper-3: oklch(22.4% 0.017 262);     /* keycap & interactive field */
+  --color-ink: oklch(97.5% 0.006 262);         /* crisp white foreground */
+  --color-ink-2: oklch(84.5% 0.015 262);       /* secondary copy */
+  --color-muted: oklch(72% 0.02 264);          /* metadata & captions */
+  --color-rule: oklch(27.5% 0.02 264);
+  --color-rule-strong: oklch(39% 0.032 268);
+
+  /* Logo signal spectrum */
+  --color-accent: oklch(65.2% 0.172 259);      /* #4A8DF7 M blue */
+  --color-accent-hover: oklch(72% 0.152 259);
+  --color-accent-ink: oklch(14% 0.02 262);
+  --color-reflect: oklch(79% 0.104 217);       /* #62CBE6 reflection cyan */
+  --color-lavender: oklch(78.4% 0.114 299);    /* #C3A8F7 reflection lavender */
+  --color-violet: oklch(60.6% 0.219 293);      /* #8B5CF6 M violet */
+  --color-surface: oklch(59% 0.197 273);       /* #5B6CF0 surface line indigo */
+  --color-focus: oklch(79% 0.104 217);
+
+  /* Typography */
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Switzer", ui-sans-serif, system-ui, sans-serif;
+  --font-code: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --tracking-display: -0.028em;
+  --display-weight: 700;
+
+  /* Geometry & elevation */
+  --radius-stage: 24px;
+  --radius-card: 16px;
+  --radius-inner: 10px;
+  --radius-key: 8px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --shadow-stage: 0 36px 90px -28px oklch(4% 0.02 262 / 0.88);
+  --shadow-card: 0 24px 60px -28px oklch(4% 0.02 262 / 0.78);
+}

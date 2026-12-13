@@ -1,0 +1,642 @@
+---
+/**
+ * React Bits "Grainient" (reactbits.dev, MIT + Commons Clause), ported to a
+ * zero-React WebGL2 island. Renders a domain-warped OKLab silk gradient with
+ * luma-weighted animated film grain and gentle pointer stir physics.
+ * Pauses off-screen, on hidden tabs, on toggle click, and holds one sharp
+ * still frame under prefers-reduced-motion.
+ */
+interface Props {
+  colors: string[];
+  angle?: number;
+  speed?: number;
+  flow?: number;
+  scale?: number;
+  silk?: number;
+  grainAmount?: number;
+  grainSize?: number;
+  stir?: number;
+  contrast?: number;
+  saturation?: number;
+  variation?: number;
+  class?: string;
+  toggle?: boolean;
+  label?: string;
+}
+
+const {
+  colors,
+  angle = 135,
+  speed = 0.65,
+  flow = 0.92,
+  scale = 1.08,
+  silk = 0.46,
+  grainAmount = 0.065,
+  grainSize = 1.15,
+  stir = 0.6,
+  contrast = 1.05,
+  saturation = 1.08,
+  variation = 0,
+  class: className = "",
+  toggle = false,
+  label = "shimmering background",
+} = Astro.props;
+
+const config = JSON.stringify({
+  colors,
+  angle,
+  speed,
+  flow,
+  scale,
+  silk,
+  grainAmount,
+  grainSize,
+  stir,
+  contrast,
+  saturation,
+  variation,
+});
+---
+
+<div
+  class:list={["grainient", className]}
+  data-grainient={config}
+  aria-hidden="true"
+>
+  <canvas class="grainient__canvas"></canvas>
+</div>
+{
+  toggle && (
+    <button
+      class="grainient-toggle"
+      type="button"
+      data-grainient-toggle
+      aria-pressed="false"
+    >
+      <span class="grainient-toggle__dot" aria-hidden="true"></span>
+      <span data-grainient-toggle-label>Pause background</span>
+      <span class="visually-hidden"> ({label})</span>
+    </button>
+  )
+}
+
+<script>
+  const VERTEX_SRC = `#version 300 es
+out vec2 vUv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  const FIELD_FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+uniform float uAspect;
+uniform float uTime;
+uniform vec3 uRamp[8];
+uniform int uCount;
+uniform vec2 uDir;
+uniform float uExtent;
+uniform float uSoftness;
+uniform float uFlow;
+uniform float uScale;
+uniform float uSilk;
+uniform vec4 uStir[24];
+uniform float uStirWeight[24];
+uniform vec2 uSeed;
+uniform float uContrast;
+uniform float uSaturation;
+in vec2 vUv;
+out vec4 outColor;
+
+vec2 hash2(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.xx + q.yz) * q.zy) * 2.0 - 1.0;
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float a = dot(hash2(i), f);
+  float b = dot(hash2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+  float c = dot(hash2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+  float d = dot(hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+  return 0.5 + 0.5 * mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+vec2 drift(vec2 p, float t) {
+  vec2 w1 = vec2(
+    noise(p * 0.85 + vec2(t * 0.11, t * 0.07)),
+    noise(p * 0.85 + vec2(4.1, 1.7) - vec2(t * 0.08, t * 0.12))
+  );
+  vec2 w2 = vec2(
+    noise(p * 1.55 + w1 * 1.8 + vec2(1.3, 7.1) + t * 0.05),
+    noise(p * 1.55 + w1 * 1.8 + vec2(6.4, 2.2) - t * 0.06)
+  );
+  return (w1 - 0.5) * 1.1 + (w2 - 0.5) * 0.55;
+}
+
+vec2 warp(vec2 p) {
+  vec2 q = p / uScale + vec2(-uDir.y, uDir.x) * uTime * 0.45;
+  return p + drift(q + uSeed, uTime) * uFlow * uScale;
+}
+
+float coord(vec2 p) {
+  vec2 w = warp(p);
+  return dot(w, uDir) / uExtent + 0.5;
+}
+
+vec3 labToRgb(vec3 lab) {
+  float l = lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z;
+  float m = lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z;
+  float s = lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z;
+  l = l * l * l;
+  m = m * m * m;
+  s = s * s * s;
+  return vec3(
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+  );
+}
+
+vec3 encode(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+void main() {
+  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+  for (int i = 0; i < 24; i++) {
+    float w = uStirWeight[i];
+    if (w <= 0.0) continue;
+    vec2 d = p - uStir[i].xy;
+    p -= uStir[i].zw * w * exp(-dot(d, d) / 0.045);
+  }
+  float raw = coord(p);
+  float s = clamp(raw, 0.0, 1.0);
+  float scaled = s * float(uCount - 1);
+  int index = int(min(floor(scaled), float(uCount - 2)));
+  float f = scaled - float(index);
+  float edge = max(uSoftness * 0.5, fwidth(scaled) * 0.75);
+  float shaped = smoothstep(0.5 - edge, 0.5 + edge, f);
+  vec3 from = uRamp[0];
+  vec3 to = uRamp[1];
+  for (int i = 0; i < 7; i++) {
+    if (i == index) {
+      from = uRamp[i];
+      to = uRamp[i + 1];
+    }
+  }
+  vec3 lab = mix(from, to, shaped);
+  if (uSilk > 0.0) {
+    vec2 grad = vec2(
+      coord(p + vec2(0.004, 0.0)) - raw,
+      coord(p + vec2(0.0, 0.004)) - raw
+    ) / 0.004;
+    vec2 slope = grad * sin(3.14159265 * clamp(raw, 0.0, 1.0)) * uSilk * 4.0;
+    vec3 normal = normalize(vec3(-slope, 1.0));
+    vec3 light = normalize(vec3(-uDir.y, uDir.x, 1.2));
+    float diffuse = dot(normal, light) - light.z;
+    lab = uRamp[0] + (lab - uRamp[0]) * (1.0 + (diffuse * 0.35 + max(diffuse, 0.0) * diffuse * 0.6) * uSilk);
+  }
+  lab.x = (lab.x - 0.55) * uContrast + 0.55;
+  lab.yz *= uSaturation;
+  outColor = vec4(encode(labToRgb(lab)), 1.0);
+}`;
+
+  const GRAIN_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uField;
+uniform float uGrain;
+uniform float uGrainSize;
+uniform float uFrame;
+in vec2 vUv;
+out vec4 outColor;
+
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float clump(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+void main() {
+  vec3 color = texture(uField, vUv).rgb;
+  vec2 pixel = gl_FragCoord.xy + uFrame * vec2(17.0, 59.0);
+  float fine = hash(pixel) + hash(pixel + 7.13) - 1.0;
+  float coarse = (clump(pixel / max(uGrainSize, 1.0)) - 0.5) * 2.0;
+  float grain = mix(fine, coarse, clamp(uGrainSize - 1.0, 0.0, 1.0) * 0.8);
+  float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  color += grain * uGrain * (0.45 + 2.2 * luma * (1.0 - luma));
+  outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}`;
+
+  interface GrainientConfig {
+    colors: string[];
+    angle: number;
+    speed: number;
+    flow: number;
+    scale: number;
+    silk: number;
+    grainAmount: number;
+    grainSize: number;
+    stir: number;
+    contrast: number;
+    saturation: number;
+    variation: number;
+  }
+
+  type Program = {
+    program: WebGLProgram;
+    u: Record<string, WebGLUniformLocation | null>;
+  };
+
+  const compile = (gl: WebGL2RenderingContext, type: number, src: string) => {
+    const shader = gl.createShader(type);
+    if (!shader) return null;
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
+    gl.deleteShader(shader);
+    return null;
+  };
+
+  const link = (gl: WebGL2RenderingContext, frag: string): Program | null => {
+    const vs = compile(gl, gl.VERTEX_SHADER, VERTEX_SRC);
+    const fs = compile(gl, gl.FRAGMENT_SHADER, frag);
+    const program = gl.createProgram();
+    if (!vs || !fs || !program) return null;
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      return null;
+    }
+    const u: Program["u"] = {};
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(program, i);
+      if (!info) continue;
+      const name = info.name.replace(/\[0\]$/, "");
+      u[name] = gl.getUniformLocation(program, name);
+    }
+    return { program, u };
+  };
+
+  const srgbToLinear = (c: number) =>
+    c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+
+  const rgbToOklab = ([r, g, b]: [number, number, number]): [number, number, number] => {
+    const lr = srgbToLinear(r);
+    const lg = srgbToLinear(g);
+    const lb = srgbToLinear(b);
+    const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+    const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+    const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  };
+
+  const colorProbe = document
+    .createElement("canvas")
+    .getContext("2d", { willReadFrequently: true });
+
+  const parseColor = (css: string): [number, number, number] => {
+    if (!colorProbe) return [0, 0, 0];
+    colorProbe.clearRect(0, 0, 1, 1);
+    colorProbe.fillStyle = "#000000";
+    colorProbe.fillStyle = css.trim();
+    colorProbe.fillRect(0, 0, 1, 1);
+    const [r, g, b] = colorProbe.getImageData(0, 0, 1, 1).data;
+    return [r / 255, g / 255, b / 255];
+  };
+
+  const reduceQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let globalPaused = false;
+  const syncFns: Array<() => void> = [];
+
+  const toggles = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("[data-grainient-toggle]"),
+  );
+
+  const syncToggles = () => {
+    toggles.forEach((btn) => {
+      if (reduceQuery.matches) {
+        btn.hidden = true;
+        return;
+      }
+      btn.hidden = false;
+      btn.setAttribute("aria-pressed", globalPaused ? "true" : "false");
+      const label = btn.querySelector<HTMLElement>("[data-grainient-toggle-label]");
+      if (label) {
+        label.textContent = globalPaused ? "Play background" : "Pause background";
+      }
+    });
+  };
+
+  toggles.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      globalPaused = !globalPaused;
+      syncToggles();
+      syncFns.forEach((fn) => fn());
+    });
+  });
+
+  const roots = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-grainient]"),
+  );
+  let mountedCount = 0;
+
+  roots.forEach((root) => {
+    const canvas = root.querySelector("canvas");
+    const gl = canvas?.getContext("webgl2", {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: "low-power",
+    });
+    if (!canvas || !gl) return;
+
+    let cfg: GrainientConfig;
+    try {
+      cfg = JSON.parse(root.dataset.grainient || "{}");
+    } catch {
+      return;
+    }
+
+    const fieldProg = link(gl, FIELD_FRAG);
+    const grainProg = link(gl, GRAIN_FRAG);
+    if (!fieldProg || !grainProg) return;
+
+    mountedCount++;
+
+    const vao = gl.createVertexArray();
+    const fieldTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer();
+
+    const colors = (cfg.colors || ["#0C0F11", "#4A8DF7", "#8B5CF6"]).slice(0, 8);
+    if (colors.length < 2) colors.push(colors[0]);
+    const ramp = new Float32Array(24);
+    colors.forEach((c, idx) => {
+      ramp.set(rgbToOklab(parseColor(c)), idx * 3);
+    });
+
+    const MAX_STIR = 24;
+    const STIR_LIFE = 1.3;
+    const STIR_GROW = 0.06;
+    const stirVec = new Float32Array(MAX_STIR * 4);
+    const stirWeight = new Float32Array(MAX_STIR);
+    interface StirPoint {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      age: number;
+      grow: number;
+      done: boolean;
+    }
+    const stirs: StirPoint[] = [];
+    const pointer = { x: 0.5, y: 0.5, sx: 0.5, sy: 0.5, inside: false, fresh: true };
+
+    const view = { w: 1, h: 1, ratio: 1 };
+    const fboSize = { w: 0, h: 0 };
+    const rad = (cfg.angle * Math.PI) / 180;
+    const dirX = Math.sin(rad);
+    const dirY = Math.cos(rad);
+
+    let clock = 2.4 + cfg.variation * 1.7;
+    let grainAccum = 0;
+    let grainFrame = 0;
+    let raf = 0;
+    let lastNow = 0;
+    let visible = false;
+
+    const draw = () => {
+      if (fboSize.w <= 0 || fboSize.h <= 0) return;
+      const aspect = view.w / Math.max(1, view.h);
+      const extent = aspect * Math.abs(dirX) + Math.abs(dirY);
+
+      gl.bindVertexArray(vao);
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, fboSize.w, fboSize.h);
+      gl.useProgram(fieldProg.program);
+      const fu = fieldProg.u;
+      gl.uniform1f(fu.uAspect, aspect);
+      gl.uniform1f(fu.uTime, clock);
+      gl.uniform3fv(fu.uRamp, ramp);
+      gl.uniform1i(fu.uCount, colors.length);
+      gl.uniform2f(fu.uDir, dirX, dirY);
+      gl.uniform1f(fu.uExtent, extent);
+      gl.uniform1f(fu.uSoftness, 1.0);
+      gl.uniform1f(fu.uFlow, cfg.flow);
+      gl.uniform1f(fu.uScale, cfg.scale);
+      gl.uniform1f(fu.uSilk, cfg.silk);
+      gl.uniform4fv(fu.uStir, stirVec);
+      gl.uniform1fv(fu.uStirWeight, stirWeight);
+      gl.uniform2f(fu.uSeed, cfg.variation * 3.17, cfg.variation * 1.91);
+      gl.uniform1f(fu.uContrast, cfg.contrast);
+      gl.uniform1f(fu.uSaturation, cfg.saturation);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(grainProg.program);
+      const gu = grainProg.u;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+      gl.uniform1i(gu.uField, 0);
+      gl.uniform1f(gu.uGrain, cfg.grainAmount);
+      gl.uniform1f(gu.uGrainSize, cfg.grainSize * view.ratio);
+      gl.uniform1f(gu.uFrame, grainFrame);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+
+    const updateStir = (dt: number, aspect: number) => {
+      const k = 1 - Math.exp(-dt / 0.06);
+      const prevX = pointer.sx;
+      const prevY = pointer.sy;
+      pointer.sx += (pointer.x - pointer.sx) * k;
+      pointer.sy += (pointer.y - pointer.sy) * k;
+      const vx = ((pointer.sx - prevX) / dt) * aspect;
+      const vy = (pointer.sy - prevY) / dt;
+      const head = stirs[0];
+
+      stirs.forEach((pt) => {
+        if (pt.done) pt.age += dt;
+      });
+
+      const active =
+        !reduceQuery.matches &&
+        !globalPaused &&
+        cfg.stir > 0 &&
+        pointer.inside &&
+        Math.hypot(vx, vy) > 0.02;
+
+      if (active) {
+        if (!head || head.done) {
+          stirs.unshift({ x: 0, y: 0, vx: 0, vy: 0, age: 0, grow: 0, done: false });
+          if (stirs.length > MAX_STIR) stirs.pop();
+        }
+        const curr = stirs[0];
+        curr.x = (pointer.sx - 0.5) * aspect;
+        curr.y = pointer.sy - 0.5;
+        curr.vx = vx;
+        curr.vy = vy;
+        curr.grow = Math.min(1, curr.grow + dt / STIR_GROW);
+        curr.done = curr.grow >= 1;
+      } else if (head) {
+        head.done = true;
+      }
+
+      while (stirs.length && stirs[stirs.length - 1].age > STIR_LIFE) {
+        stirs.pop();
+      }
+
+      for (let i = 0; i < MAX_STIR; i++) {
+        const pt = stirs[i];
+        if (!pt) {
+          stirWeight[i] = 0;
+          continue;
+        }
+        const decay = 1 - pt.age / STIR_LIFE;
+        const speedNorm = Math.min(1, 2.2 / Math.max(Math.hypot(pt.vx, pt.vy), 0.001));
+        stirVec.set([pt.x, pt.y, pt.vx * speedNorm, pt.vy * speedNorm], i * 4);
+        stirWeight[i] = decay * decay * pt.grow * cfg.stir * 0.05;
+      }
+    };
+
+    const isRunning = () =>
+      visible && !globalPaused && !reduceQuery.matches && !document.hidden;
+
+    const tick = (now: number) => {
+      raf = 0;
+      if (!visible || document.hidden) return;
+      const dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)) : 1 / 60;
+      lastNow = now;
+      const animate = !globalPaused && !reduceQuery.matches;
+      if (animate) {
+        clock += dt * cfg.speed * 0.16;
+        grainAccum += dt;
+        if (grainAccum > 1 / 24) {
+          grainAccum = 0;
+          grainFrame = (grainFrame + 1) % 97;
+        }
+      }
+      updateStir(dt, view.w / Math.max(1, view.h));
+      draw();
+      if (animate || stirs.length > 0) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        lastNow = 0;
+      }
+    };
+
+    const sync = () => {
+      if (isRunning()) {
+        if (!raf) {
+          lastNow = 0;
+          raf = requestAnimationFrame(tick);
+        }
+      } else if (raf && stirs.length === 0) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        lastNow = 0;
+        draw();
+      } else {
+        draw();
+      }
+    };
+
+    const resize = () => {
+      view.w = Math.max(1, root.clientWidth);
+      view.h = Math.max(1, root.clientHeight);
+      view.ratio = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.round(view.w * view.ratio));
+      canvas.height = Math.max(1, Math.round(view.h * view.ratio));
+      const fw = Math.max(1, Math.round(canvas.width / 2));
+      const fh = Math.max(1, Math.round(canvas.height / 2));
+      if (fw !== fboSize.w || fh !== fboSize.h) {
+        fboSize.w = fw;
+        fboSize.h = fh;
+        gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTex, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+      draw();
+      sync();
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (globalPaused || reduceQuery.matches || !visible) return;
+      const rect = root.getBoundingClientRect();
+      const x = (ev.clientX - rect.left) / Math.max(1, rect.width);
+      const y = 1 - (ev.clientY - rect.top) / Math.max(1, rect.height);
+      pointer.inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
+      pointer.x = x;
+      pointer.y = y;
+      if (pointer.fresh || !pointer.inside) {
+        pointer.sx = x;
+        pointer.sy = y;
+        pointer.fresh = false;
+      }
+    };
+
+    const onPointerLeave = () => {
+      pointer.inside = false;
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    document.addEventListener("visibilitychange", sync);
+    reduceQuery.addEventListener("change", () => {
+      syncToggles();
+      sync();
+    });
+    new ResizeObserver(resize).observe(root);
+    new IntersectionObserver((entries) => {
+      visible = entries.some((e) => e.isIntersecting);
+      sync();
+    }).observe(root);
+
+    syncFns.push(sync);
+    resize();
+    root.classList.add("is-ready");
+  });
+
+  if (mountedCount === 0) {
+    toggles.forEach((btn) => {
+      btn.hidden = true;
+    });
+  } else {
+    syncToggles();
+  }
+</script>

@@ -1,0 +1,65 @@
+---
+import { REPO_URL } from "../lib/release";
+
+interface Props {
+  currentPath?: string;
+}
+
+const { currentPath = "/" } = Astro.props;
+const onHome = currentPath === "/";
+const onGuides = currentPath.startsWith("/guides");
+---
+
+<header
+  class:list={["site-header", onHome && "site-header--reveal"]}
+  data-reveal-nav={onHome ? "true" : undefined}
+>
+  <div class="container site-header__inner">
+    <a class="brand-link" href="/" aria-label="Mirror home">
+      <img
+        class="brand-link__mark"
+        src="/icon.svg"
+        width="30"
+        height="30"
+        alt=""
+      />
+      <span>Mirror</span>
+    </a>
+
+    <nav class="site-nav" aria-label="Primary">
+      <a
+        class="site-nav__link"
+        href="/guides/"
+        aria-current={onGuides ? "page" : undefined}
+      >
+        Guides
+      </a>
+      <a
+        class="site-nav__link"
+        href={REPO_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        GitHub
+      </a>
+      <a class="site-nav__action" href="/#download">Download</a>
+    </nav>
+  </div>
+</header>
+
+{
+  onHome && (
+    <script>
+      const header = document.querySelector<HTMLElement>("[data-reveal-nav]");
+      if (header) {
+        const update = () => {
+          const y = window.scrollY || document.documentElement.scrollTop || 0;
+          header.classList.toggle("is-scrolled", y > 64);
+        };
+        update();
+        window.addEventListener("scroll", update, { passive: true });
+        document.addEventListener("scroll", update, { passive: true });
+      }
+    </script>
+  )
+}
