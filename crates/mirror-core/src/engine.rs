@@ -5,11 +5,13 @@
 
 use crate::display::{Display, DisplayEffect, DisplayEvent, Monitors};
 use crate::history::{History, HistoryEvent};
-use crate::live::{Command, Live, LiveEffect, Look};
+use crate::live::{Command, Live, LiveEffect, Look, Screen};
+use crate::navigator::verse_label;
 use crate::navigator::{
     Chapter, ChapterWanted, LookupError, NavEffect, NavEvent, Navigator, RequestId,
 };
 use crate::output_size::SizeEvent;
+use crate::reference::Reference;
 use crate::setup::{Setup, SetupEvent};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,6 +82,20 @@ impl Engine {
         }
     }
 
+    /// Whether a reference's verse is the one on screen now. Black and clear
+    /// show no verse, so nothing is.
+    #[must_use]
+    pub fn is_live(&self, reference: Reference) -> bool {
+        let Screen::Showing { slide } = &self.live.screen else {
+            return false;
+        };
+        let verse = verse_label(reference.book(), reference.chapter(), reference.verse());
+        slide
+            .label
+            .strip_prefix(&verse)
+            .is_some_and(|version| version.starts_with(' '))
+    }
+
     /// The shell saves it whenever it changes, alongside live.
     #[must_use]
     pub fn history(&self) -> &History {
@@ -111,7 +127,7 @@ impl Engine {
         let nav_event = match input {
             Input::Search(query) => NavEvent::Search(query),
             Input::Recall(index) => match self.history.entries().get(index) {
-                Some(reference) => NavEvent::Find(*reference),
+                Some(reference) => NavEvent::Recall(*reference),
                 None => return (self, vec![]),
             },
             Input::UseVersion(version) => NavEvent::UseVersion(version),

@@ -210,8 +210,18 @@ fn recalling_history_is_the_same_as_looking_it_up_again() {
         shell.engine().live().screen,
         showing("John 3:16 KJV", john_3_16)
     );
-    let top = shell.engine().history().entries()[0].to_string();
-    assert_eq!(top, "John 3:16");
+    let entries = shell.engine().history().entries();
+    assert_eq!(entries[0].to_string(), "John 3:16");
+    assert!(shell.engine().is_live(entries[0]));
+    assert!(!shell.engine().is_live(entries[1]));
+
+    // A typo leaves the verse live, and its entry still says so.
+    shell.handle(Input::Search("jn 3 3 3".to_owned()));
+    assert!(
+        shell
+            .engine()
+            .is_live(shell.engine().history().entries()[0])
+    );
 
     // While black, recalling changes what comes back, and stays black.
     shell.handle(Input::ToggleBlack);
@@ -226,6 +236,16 @@ fn recalling_history_is_the_same_as_looking_it_up_again() {
                 }
             }
         }
+    );
+
+    // Black shows no verse, so no entry is live.
+    assert!(
+        shell
+            .engine()
+            .history()
+            .entries()
+            .iter()
+            .all(|entry| !shell.engine().is_live(*entry))
     );
 
     // A number with nothing behind it does nothing.

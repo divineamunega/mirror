@@ -704,26 +704,15 @@ fn present(window: &AppWindow, app: &mut App) {
     app.chapter = chapter_key;
 }
 
-/// History, newest first, marking the entries that name the verse on screen.
+/// History, newest first, marking the entries whose verse is on screen.
 fn present_history(window: &AppWindow, engine: &Engine) {
-    let on_screen = match (engine.navigator().view(), &engine.live().screen) {
-        (NavView::List { chapter, cursor }, Screen::Showing { slide })
-            if chapter.slide(cursor).as_ref() == Some(slide) =>
-        {
-            chapter
-                .verses()
-                .get(cursor)
-                .map(|verse| (chapter.book(), chapter.number(), verse.number))
-        }
-        _ => None,
-    };
     let rows: Vec<HistoryRow> = engine
         .history()
         .entries()
         .iter()
         .map(|reference| HistoryRow {
             text: reference.to_string().into(),
-            live: on_screen == Some((reference.book(), reference.chapter(), reference.verse())),
+            live: engine.is_live(*reference),
         })
         .collect();
     window.set_history(ModelRc::new(VecModel::from(rows)));

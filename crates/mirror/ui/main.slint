@@ -570,6 +570,25 @@ export component AppWindow inherits Window {
     property <length> settings-height: 4 * 34px + 3 * root.settings-gap;
     property <length> beside-preview: 2 * root.edge + 26px + 44px + 34px + root.settings-height + root.health-height + 6 * root.column-gap;
 
+    // The number key pressed with Alt, 1 to 9, or 0 for any other key. On a
+    // Mac, Option and a number types a symbol (Option 1 is ¡ on most
+    // layouts), so those count as the number too.
+    pure function recall-number(text: string) -> int {
+        if (text.is-float() && text.character-count == 1 && text != "0") {
+            return text.to-float();
+        }
+        if (text == "¡") { return 1; }
+        if (text == "™") { return 2; }
+        if (text == "£") { return 3; }
+        if (text == "¢") { return 4; }
+        if (text == "∞") { return 5; }
+        if (text == "§") { return 6; }
+        if (text == "¶") { return 7; }
+        if (text == "•") { return 8; }
+        if (text == "ª") { return 9; }
+        return 0;
+    }
+
     // Keeps the cursor's row in view with a row of context either side, so
     // the operator always sees what Down will show next.
     function reveal() {
@@ -615,9 +634,8 @@ export component AppWindow inherits Window {
                 return accept;
             }
             // Alt 1–9 recalls history, newest first.
-            if (event.modifiers.alt && !event.modifiers.control && event.text.is-float()
-                && event.text.character-count == 1 && event.text != "0") {
-                root.recall(event.text.to-float() - 1);
+            if (event.modifiers.alt && !event.modifiers.control && recall-number(event.text) > 0) {
+                root.recall(recall-number(event.text) - 1);
                 return accept;
             }
             if (event.modifiers.control) {
