@@ -192,6 +192,48 @@ fn history_keeps_the_references_looked_up_across_a_restart() {
     assert_eq!(looked_up(&restarted), ["John 3:16", "Psalms 23"]);
 }
 
+#[test]
+fn recalling_history_is_the_same_as_looking_it_up_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut shell = Shell::new(
+        bibles(folder.path()),
+        Store::new(folder.path().join("live.json")),
+        Box::new(|_: Outgoing<'_>| {}),
+    );
+    shell.handle(Input::Search("jn 3 16".to_owned()));
+    shell.handle(Input::Search("ps 23".to_owned()));
+
+    // Alt 2: the second newest goes live and moves to the top.
+    shell.handle(Input::Recall(1));
+    let john_3_16 = "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.";
+    assert_eq!(
+        shell.engine().live().screen,
+        showing("John 3:16 KJV", john_3_16)
+    );
+    let top = shell.engine().history().entries()[0].to_string();
+    assert_eq!(top, "John 3:16");
+
+    // While black, recalling changes what comes back, and stays black.
+    shell.handle(Input::ToggleBlack);
+    shell.handle(Input::Recall(1));
+    assert_eq!(
+        shell.engine().live().screen,
+        Screen::Black {
+            resume: Resume::Showing {
+                slide: Slide {
+                    text: "A Psalm of David. The LORD is my shepherd; I shall not want.".to_owned(),
+                    label: "Psalms 23:1 KJV".to_owned(),
+                }
+            }
+        }
+    );
+
+    // A number with nothing behind it does nothing.
+    let before = shell.engine().clone();
+    shell.handle(Input::Recall(8));
+    assert_eq!(shell.engine(), &before);
+}
+
 /// A `live.json` from before "follows the monitor" was renamed from `display`.
 const SAVED_AS_DISPLAY: &str = r#"{
   "live": {

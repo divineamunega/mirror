@@ -18,7 +18,7 @@ use mirror::store::Store;
 use mirror_bible::Library;
 use mirror_core::book::Book;
 use mirror_core::display::{Display, Monitor, MonitorId, Place, Wait};
-use mirror_core::engine::Input;
+use mirror_core::engine::{Engine, Input};
 use mirror_core::layout::Size;
 use mirror_core::live::{Background, Darken, Look, ReferenceLine, Resume, Rgb, Screen, TextScale};
 use mirror_core::navigator::NavView;
@@ -44,7 +44,7 @@ mod ui {
 }
 
 use display_window::{DisplayScreen, select_backend};
-use ui::{AppWindow, Health, MonitorRow, OnAir, Panel, Swatch, VerseRow};
+use ui::{AppWindow, Health, HistoryRow, MonitorRow, OnAir, Panel, Swatch, VerseRow};
 
 /// How often Mirror looks for monitors plugged in or pulled out, and for its
 /// own window moving between them.
@@ -457,14 +457,17 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
         let handle = handle.clone();
         move |query| handle(Input::Search(query.to_string()))
     });
-    window.on_select({
+    // A row in the verse list, or a history entry: never negative.
+    let by_index = |input: fn(usize) -> Input| {
         let handle = handle.clone();
-        move |row| {
-            if let Ok(row) = usize::try_from(row) {
-                handle(Input::Select(row));
+        move |index: i32| {
+            if let Ok(index) = usize::try_from(index) {
+                handle(input(index));
             }
         }
-    });
+    };
+    window.on_recall(by_index(Input::Recall));
+    window.on_select(by_index(Input::Select));
     window.on_use_version({
         let app = app.clone();
         let handle = handle.clone();
@@ -627,13 +630,7 @@ fn present(window: &AppWindow, app: &mut App) {
             .unwrap_or(-1),
     );
 
-    let history: Vec<slint::SharedString> = engine
-        .history()
-        .entries()
-        .iter()
-        .map(|reference| reference.to_string().into())
-        .collect();
-    window.set_history(ModelRc::new(VecModel::from(history)));
+    present_history(window, engine);
 
     let (on_air, detail) = match &live.screen {
         Screen::Clear => (OnAir::Clear, "Nothing on screen".to_owned()),
@@ -705,6 +702,31 @@ fn present(window: &AppWindow, app: &mut App) {
         }
     }
     app.chapter = chapter_key;
+}
+
+/// History, newest first, marking the entries that name the verse on screen.
+fn present_history(window: &AppWindow, engine: &Engine) {
+    let on_screen = match (engine.navigator().view(), &engine.live().screen) {
+        (NavView::List { chapter, cursor }, Screen::Showing { slide })
+            if chapter.slide(cursor).as_ref() == Some(slide) =>
+        {
+            chapter
+                .verses()
+                .get(cursor)
+                .map(|verse| (chapter.book(), chapter.number(), verse.number))
+        }
+        _ => None,
+    };
+    let rows: Vec<HistoryRow> = engine
+        .history()
+        .entries()
+        .iter()
+        .map(|reference| HistoryRow {
+            text: reference.to_string().into(),
+            live: on_screen == Some((reference.book(), reference.chapter(), reference.verse())),
+        })
+        .collect();
+    window.set_history(ModelRc::new(VecModel::from(rows)));
 }
 
 /// Which output size is in use, and why.

@@ -44,6 +44,11 @@ receiving the verses.
 | **NDI output stopped. Retrying…** | Something interrupted NDI. Mirror keeps retrying on its own. |
 | **NDI is off** | Someone switched NDI off. Open **Setup** (next to **Look**) and switch **NDI** on. |
 
+## During the service
+
+[Going back to a verse](history.md): recalling a verse from History with
+**Alt 1–9**.
+
 ## Sharp text
 
 Text is sharpest when your software shows Mirror's frames at their real

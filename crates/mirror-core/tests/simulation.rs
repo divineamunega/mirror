@@ -22,6 +22,8 @@
 //! - only a reference the operator typed, once found, changes history, and
 //!   it goes to the top; arrows, version changes and failed lookups never do
 //! - a restart comes back with the same history
+//! - recalling a history entry does exactly what typing it again would, and
+//!   a number with nothing behind it does nothing
 
 #![allow(
     clippy::expect_used,
@@ -132,6 +134,7 @@ impl Service {
         // The reference a lookup this input asks for would be for, if typed.
         let typed = match &input {
             Input::Search(query) => Reference::parse(query).ok(),
+            Input::Recall(index) => self.engine.history().entries().get(*index).copied(),
             Input::UseVersion(_)
                 if matches!(self.engine.navigator().view(), NavView::Searching) =>
             {
@@ -217,8 +220,9 @@ fn arrangement(rng: &mut ChaCha8Rng) -> Monitors {
 }
 
 fn operator_input(rng: &mut ChaCha8Rng) -> Input {
-    match rng.random_range(0..13) {
+    match rng.random_range(0..14) {
         0 | 1 => Input::Search(QUERIES[rng.random_range(0..QUERIES.len())].to_owned()),
+        13 => Input::Recall(rng.random_range(0..KEPT)),
         2 | 3 => Input::Next,
         4 => Input::Previous,
         5 => Input::Select(rng.random_range(0..5)),
@@ -374,6 +378,24 @@ fn check_history(context: &str, history: &History) {
     );
 }
 
+/// A recall is the same as typing the entry again: the same engine and the
+/// same outputs.
+fn check_recall(context: &str, engine: &Engine, index: usize) {
+    let recalled = engine.clone().step(Input::Recall(index));
+    match engine.history().entries().get(index) {
+        Some(reference) => assert_eq!(
+            recalled,
+            engine.clone().step(Input::Search(reference.to_string())),
+            "{context}: recalling {reference} isn't the same as typing it"
+        ),
+        None => assert_eq!(
+            recalled,
+            (engine.clone(), vec![]),
+            "{context}: recalling an empty number did something"
+        ),
+    }
+}
+
 /// The process dies: lookups in flight are lost, and the Display's window
 /// goes with it. The new one starts from what was saved, and sees the same
 /// monitors.
@@ -477,6 +499,9 @@ fn run(seed: u64) {
             outputs
         } else {
             let input = operator_input(&mut rng);
+            if let Input::Recall(index) = input {
+                check_recall(&context, &service.engine, index);
+            }
             let outputs = service.apply(input.clone());
             check_operator_step(&context, &before, &input, service.engine.live(), &outputs);
             assert_eq!(

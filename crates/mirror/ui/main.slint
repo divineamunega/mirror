@@ -19,6 +19,12 @@ enum SettingsTab { look, setup }
 // What the verse panel shows instead of a chapter.
 export enum Panel { chapter, welcome, no-bibles, problem }
 
+// One reference in history, and whether it's the verse on screen.
+export struct HistoryRow {
+    text: string,
+    live: bool,
+}
+
 export struct VerseRow {
     number: string,
     text: string,
@@ -56,25 +62,6 @@ global Palette {
     out property <color> ok: #52cd86;
 }
 
-// One reference in history.
-component HistoryChip inherits Rectangle {
-    in property <string> text;
-    height: 30px;
-    width: label.preferred-width + 24px;
-    border-radius: 7px;
-    background: Palette.raised;
-    border-width: 1px;
-    border-color: Palette.line;
-    accessible-role: list-item;
-    accessible-label: root.text;
-    label := Text {
-        text: root.text;
-        font-size: 14px;
-        font-weight: 600;
-        color: Palette.ink-2;
-    }
-}
-
 component Keycap inherits Rectangle {
     in property <string> text;
     in property <bool> inverted;
@@ -88,6 +75,52 @@ component Keycap inherits Rectangle {
         font-size: 12px;
         font-weight: 600;
         color: inverted ? Palette.bg : Palette.muted;
+    }
+}
+
+// One reference in history, with the Alt number that recalls it. The one
+// on screen says LIVE, not just in red.
+component HistoryChip inherits Rectangle {
+    in property <string> text;
+    in property <int> number;
+    in property <bool> live;
+    callback clicked();
+    height: 30px;
+    border-radius: 7px;
+    background: touch.has-hover ? Palette.hover : Palette.raised;
+    animate background { duration: 150ms; easing: ease-out; }
+    border-width: 1px;
+    border-color: root.live ? Palette.tally : Palette.line;
+    accessible-role: button;
+    accessible-label: root.live ? "\{root.text}, live, Alt \{root.number}" : "\{root.text}, Alt \{root.number}";
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 10px;
+        spacing: 8px;
+        alignment: start;
+        Keycap {
+            y: (parent.height - self.height) / 2;
+            text: root.number;
+        }
+        Text {
+            text: root.text;
+            font-size: 14px;
+            font-weight: 600;
+            color: root.live ? Palette.ink : Palette.ink-2;
+            vertical-alignment: center;
+        }
+        if root.live: Text {
+            text: "LIVE";
+            font-size: 11px;
+            font-weight: 800;
+            color: Palette.tally;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -447,7 +480,7 @@ export component AppWindow inherits Window {
     in property <[string]> versions;
     in property <int> version-index;
     // History: the references the operator looked up, newest first.
-    in property <[string]> history;
+    in property <[HistoryRow]> history;
 
     // The output.
     in property <image> preview;
@@ -507,6 +540,8 @@ export component AppWindow inherits Window {
     callback next();
     callback previous();
     callback select(int);
+    // Looks up a history entry again, newest first from 0.
+    callback recall(int);
     callback clear();
     callback toggle-black();
     callback restyle();
@@ -577,6 +612,12 @@ export component AppWindow inherits Window {
             }
             if (event.text == Key.DownArrow) {
                 root.next();
+                return accept;
+            }
+            // Alt 1–9 recalls history, newest first.
+            if (event.modifiers.alt && !event.modifiers.control && event.text.is-float()
+                && event.text.character-count == 1 && event.text != "0") {
+                root.recall(event.text.to-float() - 1);
                 return accept;
             }
             if (event.modifiers.control) {
@@ -722,8 +763,14 @@ export component AppWindow inherits Window {
                     HorizontalLayout {
                         alignment: start;
                         spacing: 8px;
-                        for reference in root.history: HistoryChip {
-                            text: reference;
+                        for entry[index] in root.history: HistoryChip {
+                            text: entry.text;
+                            live: entry.live;
+                            number: index + 1;
+                            clicked => {
+                                root.recall(index);
+                                root.refocus();
+                            }
                         }
                     }
                 }
@@ -900,6 +947,10 @@ export component AppWindow inherits Window {
                     Hint {
                         keys: "Ctrl 1–9";
                         does: "version";
+                    }
+                    Hint {
+                        keys: "Alt 1–9";
+                        does: "recall";
                     }
                     Hint {
                         keys: "Ctrl − +";

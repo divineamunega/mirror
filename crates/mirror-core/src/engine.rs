@@ -15,6 +15,9 @@ use crate::setup::{Setup, SetupEvent};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Input {
     Search(String),
+    /// Looks up a history entry again, newest first from 0. A number with
+    /// nothing behind it does nothing.
+    Recall(usize),
     UseVersion(String),
     Next,
     Previous,
@@ -107,6 +110,10 @@ impl Engine {
     pub fn step(mut self, input: Input) -> (Self, Vec<Output>) {
         let nav_event = match input {
             Input::Search(query) => NavEvent::Search(query),
+            Input::Recall(index) => match self.history.entries().get(index) {
+                Some(reference) => NavEvent::Find(*reference),
+                None => return (self, vec![]),
+            },
             Input::UseVersion(version) => NavEvent::UseVersion(version),
             Input::Next => NavEvent::Next,
             Input::Previous => NavEvent::Previous,

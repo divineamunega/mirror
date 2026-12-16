@@ -35,21 +35,26 @@ The search box and verse list. Only the latest lookup's reply is ever used.
 stateDiagram-v2
     idle --> searching: search
     idle --> invalid: search
+    idle --> searching: find
     idle --> idle: use version
     invalid --> invalid: use version
     missing --> missing: use version
     invalid --> searching: search
     invalid --> invalid: search
+    invalid --> searching: find
     missing --> searching: search
     missing --> invalid: search
+    missing --> searching: find
     searching --> searching: search
     searching --> invalid: search
+    searching --> searching: find
     searching --> searching: use version
     searching --> ready: found
     searching --> missing: found
     searching --> missing: not found
     ready --> searching: search
     ready --> invalid: search
+    ready --> searching: find
     ready --> searching: use version
     ready --> ready: next
     ready --> turning: next
@@ -58,6 +63,7 @@ stateDiagram-v2
     ready --> ready: select
     turning --> searching: search
     turning --> invalid: search
+    turning --> searching: find
     turning --> searching: use version
     turning --> ready: select
     turning --> ready: found

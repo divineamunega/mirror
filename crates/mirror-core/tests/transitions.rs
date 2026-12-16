@@ -135,6 +135,7 @@ fn navigator() {
                 NavEvent::Search("jn 3 9".to_owned()),
                 NavEvent::Search("zzz".to_owned()),
                 NavEvent::Search("316".to_owned()),
+                NavEvent::Find(Reference::parse("ps 23").unwrap()),
                 NavEvent::UseVersion("WEB".to_owned()),
                 NavEvent::Next,
                 NavEvent::Previous,
