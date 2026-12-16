@@ -21,8 +21,9 @@ line ("John 3:16 KJV").
 **History.** The last 9 references the operator looked up, newest first,
 shown under the search box. Only a reference the operator typed, and that
 was found, goes in; moving with the arrows or changing version adds
-nothing. Looking one up again moves it to the top. Saved with live, so it
-survives a restart, and never shown on the output.
+nothing. Looking one up again moves it to the top. **Recalling** an entry
+(Alt 1–9, or a click) is the same as typing it again. Saved with live, so
+it survives a restart, and never shown on the output.
 
 **Live.** What OBS is showing right now: the screen, the look and the output
 size. Mirror saves it on every change, so a restart comes back showing the

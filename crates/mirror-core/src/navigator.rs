@@ -68,11 +68,19 @@ impl Chapter {
         Some(Slide {
             text: verse.text.clone(),
             label: format!(
-                "{} {}:{} {}",
-                self.book, self.number, verse.number, self.version
+                "{} {}",
+                verse_label(self.book, self.number, verse.number),
+                self.version
             ),
         })
     }
+}
+
+/// How a slide's reference line names its verse, before the version:
+/// "John 3:16".
+#[must_use]
+pub(crate) fn verse_label(book: Book, chapter: u16, verse: u16) -> String {
+    format!("{book} {chapter}:{verse}")
 }
 
 /// Which chapter a lookup wants.
@@ -163,6 +171,8 @@ pub struct Navigator {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NavEvent {
     Search(String),
+    /// Looks up a history entry again, as if typed.
+    Recall(Reference),
     /// Re-reads the current chapter in another version.
     UseVersion(String),
     Next,
@@ -179,6 +189,7 @@ impl Named for NavEvent {
     fn name(&self) -> &'static str {
         match self {
             Self::Search(_) => "search",
+            Self::Recall(_) => "recall",
             Self::UseVersion(_) => "use version",
             Self::Next => "next",
             Self::Previous => "previous",
@@ -253,6 +264,7 @@ impl Navigator {
                 Ok(reference) => self.search(reference, Cause::Typed),
                 Err(error) => (State::Invalid(error), vec![]),
             },
+            (_, NavEvent::Recall(reference)) => self.search(reference, Cause::Typed),
             (State::Ready { chapter, cursor } | State::Turning { chapter, cursor, .. }, NavEvent::UseVersion(version)) => {
                 self.version = version;
                 let verse = chapter.verses.get(cursor).map_or(1, |v| v.number);
@@ -441,21 +453,26 @@ impl StateMachine for Navigator {
     const TRANSITIONS: &'static [Transition] = &[
         edge("idle", "search", "searching"),
         edge("idle", "search", "invalid"),
+        edge("idle", "recall", "searching"),
         edge("idle", "use version", "idle"),
         edge("invalid", "use version", "invalid"),
         edge("missing", "use version", "missing"),
         edge("invalid", "search", "searching"),
         edge("invalid", "search", "invalid"),
+        edge("invalid", "recall", "searching"),
         edge("missing", "search", "searching"),
         edge("missing", "search", "invalid"),
+        edge("missing", "recall", "searching"),
         edge("searching", "search", "searching"),
         edge("searching", "search", "invalid"),
+        edge("searching", "recall", "searching"),
         edge("searching", "use version", "searching"),
         edge("searching", "found", "ready"),
         edge("searching", "found", "missing"),
         edge("searching", "not found", "missing"),
         edge("ready", "search", "searching"),
         edge("ready", "search", "invalid"),
+        edge("ready", "recall", "searching"),
         edge("ready", "use version", "searching"),
         edge("ready", "next", "ready"),
         edge("ready", "next", "turning"),
@@ -464,6 +481,7 @@ impl StateMachine for Navigator {
         edge("ready", "select", "ready"),
         edge("turning", "search", "searching"),
         edge("turning", "search", "invalid"),
+        edge("turning", "recall", "searching"),
         edge("turning", "use version", "searching"),
         edge("turning", "select", "ready"),
         edge("turning", "found", "ready"),
