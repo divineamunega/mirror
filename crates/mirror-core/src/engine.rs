@@ -4,6 +4,7 @@
 //! carries out the [`Output`]s.
 
 use crate::display::{Display, DisplayEffect, DisplayEvent, Monitors};
+use crate::history::{History, HistoryEvent};
 use crate::live::{Command, Live, LiveEffect, Look};
 use crate::navigator::{
     Chapter, ChapterWanted, LookupError, NavEffect, NavEvent, Navigator, RequestId,
@@ -58,20 +59,28 @@ pub struct Engine {
     live: Live,
     setup: Setup,
     display: Display,
+    history: History,
 }
 
 impl Engine {
-    /// Starts from a saved live snapshot and setup (or the defaults), so a
-    /// restart comes back showing what was live, on the same outputs. The
-    /// Display waits until the shell reports the monitors.
+    /// Starts from a saved live snapshot, setup and history (or the
+    /// defaults), so a restart comes back showing what was live, on the same
+    /// outputs. The Display waits until the shell reports the monitors.
     #[must_use]
-    pub fn new(live: Live, setup: Setup, version: String) -> Self {
+    pub fn new(live: Live, setup: Setup, history: History, version: String) -> Self {
         Self {
             navigator: Navigator::new(version),
             live,
             display: Display::new(setup.display, setup.monitor.clone()),
             setup,
+            history,
         }
+    }
+
+    /// The shell saves it whenever it changes, alongside live.
+    #[must_use]
+    pub fn history(&self) -> &History {
+        &self.history
     }
 
     #[must_use]
@@ -133,6 +142,9 @@ impl Engine {
                     let (engine, published) = self.command(Command::Show(slide));
                     self = engine;
                     outputs.extend(published);
+                }
+                NavEffect::LookedUp(reference) => {
+                    self.history = self.history.step(HistoryEvent::Record(reference));
                 }
             }
         }

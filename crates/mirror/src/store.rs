@@ -5,6 +5,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use mirror_core::history::History;
 use mirror_core::live::Live;
 use mirror_core::setup::Setup;
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,9 @@ pub struct Saved {
     pub setup: Setup,
     /// The Bible version the operator last chose.
     pub version: Option<String>,
+    /// Saves from before history have none.
+    #[serde(default)]
+    pub history: History,
 }
 
 #[derive(Debug, thiserror::Error)]

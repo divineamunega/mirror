@@ -627,6 +627,14 @@ fn present(window: &AppWindow, app: &mut App) {
             .unwrap_or(-1),
     );
 
+    let history: Vec<slint::SharedString> = engine
+        .history()
+        .entries()
+        .iter()
+        .map(|reference| reference.to_string().into())
+        .collect();
+    window.set_history(ModelRc::new(VecModel::from(history)));
+
     let (on_air, detail) = match &live.screen {
         Screen::Clear => (OnAir::Clear, "Nothing on screen".to_owned()),
         Screen::Showing { slide } => (OnAir::Showing, slide.label.clone()),

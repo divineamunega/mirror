@@ -17,6 +17,7 @@ use std::time::Instant;
 
 use mirror_core::display::Display;
 use mirror_core::fade::Fade;
+use mirror_core::history::History;
 use mirror_core::link::Link;
 use mirror_core::live::Live;
 use mirror_core::machine::StateMachine;
@@ -316,6 +317,7 @@ fn diagrams() -> String {
     );
     diagram::<Live>(&mut text);
     diagram::<Navigator>(&mut text);
+    diagram::<History>(&mut text);
     diagram::<Link>(&mut text);
     diagram::<Fade>(&mut text);
     diagram::<OutputSize>(&mut text);

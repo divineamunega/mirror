@@ -56,6 +56,25 @@ global Palette {
     out property <color> ok: #52cd86;
 }
 
+// One reference in history.
+component HistoryChip inherits Rectangle {
+    in property <string> text;
+    height: 30px;
+    width: label.preferred-width + 24px;
+    border-radius: 7px;
+    background: Palette.raised;
+    border-width: 1px;
+    border-color: Palette.line;
+    accessible-role: list-item;
+    accessible-label: root.text;
+    label := Text {
+        text: root.text;
+        font-size: 14px;
+        font-weight: 600;
+        color: Palette.ink-2;
+    }
+}
+
 component Keycap inherits Rectangle {
     in property <string> text;
     in property <bool> inverted;
@@ -427,6 +446,8 @@ export component AppWindow inherits Window {
     in property <string> bibles-folder;
     in property <[string]> versions;
     in property <int> version-index;
+    // History: the references the operator looked up, newest first.
+    in property <[string]> history;
 
     // The output.
     in property <image> preview;
@@ -682,6 +703,27 @@ export component AppWindow inherits Window {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // History. Its height never changes as it fills, so
+                // nothing below it moves.
+                Rectangle {
+                    height: 30px;
+                    clip: true;
+                    accessible-role: AccessibleRole.list;
+                    accessible-label: "History";
+                    if root.history.length == 0: Text {
+                        x: 4px;
+                        text: "Verses you look up appear here";
+                        color: Palette.muted;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        for reference in root.history: HistoryChip {
+                            text: reference;
                         }
                     }
                 }

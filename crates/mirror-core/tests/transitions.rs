@@ -20,11 +20,13 @@ use std::fmt::Debug;
 
 use mirror_core::display::{Display, DisplayEvent, Monitor, MonitorId, Monitors};
 use mirror_core::fade::{Fade, FadeEvent};
+use mirror_core::history::{History, HistoryEvent};
 use mirror_core::link::{Link, LinkEvent};
 use mirror_core::live::{Background, Command, Live, Look, ReferenceLine, Rgb, Slide};
 use mirror_core::machine::{Millis, Named, StateMachine};
 use mirror_core::navigator::{LookupError, NavEffect, NavEvent, Navigator, RequestId};
 use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
+use mirror_core::reference::Reference;
 use mirror_core::setup::{Setup, SetupEvent, Switch};
 
 type Edge = (&'static str, &'static str, &'static str);
@@ -318,4 +320,32 @@ fn display() {
         },
     );
     assert_matches_table::<Display>(&observed);
+}
+
+#[test]
+fn history() {
+    let looked_up: Vec<Reference> = [
+        "jn 3 16", "ps 23", "gen 1", "rom 8 28", "1 cor 13", "is 53 5", "mt 5 3", "heb 11 1",
+        "rev 22", "ex 20 3",
+    ]
+    .iter()
+    .map(|query| Reference::parse(query).unwrap())
+    .collect();
+    // A new reference, or the oldest again: enough to fill history and
+    // overflow it, without exploring every order.
+    let observed = explore(
+        (History::default(), ()),
+        |history, ()| {
+            let entries = history.entries();
+            let new = looked_up
+                .iter()
+                .find(|reference| !entries.contains(reference));
+            new.into_iter()
+                .chain(entries.last())
+                .map(|reference| HistoryEvent::Record(*reference))
+                .collect()
+        },
+        |history, event| (history.step(event), (), 0),
+    );
+    assert_matches_table::<History>(&observed);
 }

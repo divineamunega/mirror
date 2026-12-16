@@ -65,6 +65,18 @@ stateDiagram-v2
     turning --> ready: not found
 ```
 
+## History
+
+The references the operator looked up, newest first. Only a reference the operator typed, and that was found, is recorded; the oldest drops off past nine.
+
+```mermaid
+stateDiagram-v2
+    empty --> some: record
+    some --> some: record
+    some --> full: record
+    full --> full: record
+```
+
 ## Output link
 
 Keeps an output running: failures retry forever with a capped backoff, until the operator switches it off.

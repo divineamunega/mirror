@@ -18,6 +18,10 @@
 //! - the Display shows whenever it's on and its monitor is connected and free,
 //!   including when that monitor comes back
 //! - monitors coming and going never change or publish what's live
+//! - history holds at most nine references, none twice
+//! - only a reference the operator typed, once found, changes history, and
+//!   it goes to the top; arrows, version changes and failed lookups never do
+//! - a restart comes back with the same history
 
 #![allow(
     clippy::expect_used,
@@ -32,10 +36,12 @@ mod support;
 use mirror_core::book::Book;
 use mirror_core::display::{DisplayEffect, Monitor, MonitorId, Monitors};
 use mirror_core::engine::{Engine, Input, Output};
+use mirror_core::history::{History, KEPT};
 use mirror_core::layout::Size;
 use mirror_core::live::{Background, Live, Look, ReferenceLine, Rgb, Screen};
-use mirror_core::navigator::{ChapterWanted, LookupError, RequestId};
+use mirror_core::navigator::{ChapterWanted, LookupError, NavView, RequestId};
 use mirror_core::output_size::{FrameSize, OutputSize, SizeEvent};
+use mirror_core::reference::Reference;
 use mirror_core::setup::{Setup, SetupEvent, Switch};
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -76,7 +82,12 @@ struct Service {
     saved: Option<String>,
     /// The last setup the shell was given, as JSON.
     saved_setup: Option<String>,
+    /// History as the shell saves it after every step, as JSON.
+    saved_history: Option<String>,
     latest_request: RequestId,
+    /// The lookup for the reference the operator last typed, while it's the
+    /// latest: re-asked in another version if they switch mid-lookup.
+    typed: Option<(RequestId, Reference)>,
     /// What the shell sees: the monitors, and the one Mirror's window is on.
     monitors: Monitors,
     /// The monitor the Display's window fills, as the shell was told.
@@ -84,19 +95,28 @@ struct Service {
 }
 
 impl Service {
-    fn start(saved: Option<String>, saved_setup: Option<String>) -> Self {
+    fn start(
+        saved: Option<String>,
+        saved_setup: Option<String>,
+        saved_history: Option<String>,
+    ) -> Self {
         let live = saved
             .as_deref()
             .map_or_else(Live::default, |json| serde_json::from_str(json).unwrap());
         let setup = saved_setup
             .as_deref()
             .map_or_else(Setup::default, |json| serde_json::from_str(json).unwrap());
+        let history = saved_history
+            .as_deref()
+            .map_or_else(History::default, |json| serde_json::from_str(json).unwrap());
         Self {
-            engine: Engine::new(live, setup, "KJV".to_owned()),
+            engine: Engine::new(live, setup, history, "KJV".to_owned()),
             pending: Vec::new(),
             saved,
             saved_setup,
+            saved_history,
             latest_request: RequestId(0),
+            typed: None,
             monitors: Monitors::default(),
             shown: None,
         }
@@ -109,9 +129,34 @@ impl Service {
     }
 
     fn apply(&mut self, input: Input) -> Vec<Output> {
+        // The reference a lookup this input asks for would be for, if typed.
+        let typed = match &input {
+            Input::Search(query) => Reference::parse(query).ok(),
+            Input::UseVersion(_)
+                if matches!(self.engine.navigator().view(), NavView::Searching) =>
+            {
+                self.typed.map(|(_, reference)| reference)
+            }
+            Input::UseVersion(_)
+            | Input::Next
+            | Input::Previous
+            | Input::Select(_)
+            | Input::Clear
+            | Input::ToggleBlack
+            | Input::Restyle(_)
+            | Input::Resize(_)
+            | Input::Setup(_)
+            | Input::Monitors(_)
+            | Input::Found { .. } => None,
+        };
         let engine = std::mem::replace(
             &mut self.engine,
-            Engine::new(Live::default(), Setup::default(), String::new()),
+            Engine::new(
+                Live::default(),
+                Setup::default(),
+                History::default(),
+                String::new(),
+            ),
         );
         let (engine, outputs) = engine.step(input);
         self.engine = engine;
@@ -124,6 +169,7 @@ impl Service {
                     chapter,
                 } => {
                     self.latest_request = *request;
+                    self.typed = typed.map(|reference| (*request, reference));
                     self.pending.push(Lookup {
                         request: *request,
                         version: version.clone(),
@@ -139,6 +185,7 @@ impl Service {
                 Output::Display(DisplayEffect::Hide) => self.shown = None,
             }
         }
+        self.saved_history = Some(serde_json::to_string(self.engine.history()).unwrap());
         outputs
     }
 }
@@ -315,11 +362,27 @@ fn check_display(context: &str, service: &Service) {
     );
 }
 
+fn check_history(context: &str, history: &History) {
+    let entries = history.entries();
+    assert!(entries.len() <= KEPT, "{context}: history holds too many");
+    assert!(
+        entries
+            .iter()
+            .enumerate()
+            .all(|(index, entry)| !entries[..index].contains(entry)),
+        "{context}: history holds a reference twice"
+    );
+}
+
 /// The process dies: lookups in flight are lost, and the Display's window
 /// goes with it. The new one starts from what was saved, and sees the same
 /// monitors.
 fn restart(context: &str, crashed: &Service) -> Service {
-    let mut service = Service::start(crashed.saved.clone(), crashed.saved_setup.clone());
+    let mut service = Service::start(
+        crashed.saved.clone(),
+        crashed.saved_setup.clone(),
+        crashed.saved_history.clone(),
+    );
     let expected = service
         .saved
         .as_deref()
@@ -334,6 +397,11 @@ fn restart(context: &str, crashed: &Service) -> Service {
         crashed.engine.setup(),
         "{context}: restart lost the setup"
     );
+    assert_eq!(
+        service.engine.history(),
+        crashed.engine.history(),
+        "{context}: restart lost the history"
+    );
     let outputs = service.see(crashed.monitors.clone());
     assert!(
         !outputs
@@ -347,12 +415,14 @@ fn restart(context: &str, crashed: &Service) -> Service {
 
 fn run(seed: u64) {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let mut service = Service::start(None, None);
+    let mut service = Service::start(None, None, None);
     let mut last_revision = service.engine.live().revision;
 
     for step in 0..STEPS_PER_SEED {
         let context = format!("seed {seed}, step {step}");
         let before = service.engine.live().clone();
+        let history_before = service.engine.history().clone();
+        let typed = service.typed;
         let roll = rng.random_range(0..100);
 
         let outputs = if roll < 3 {
@@ -377,7 +447,19 @@ fn run(seed: u64) {
                 support::lookup(&version, book, chapter)
             };
             let stale = request != service.latest_request;
+            let found = result.is_ok();
             let outputs = service.apply(Input::Found { request, result });
+            if service.engine.history() != &history_before {
+                let recorded = typed.filter(|(typed, _)| found && *typed == request);
+                let Some((_, reference)) = recorded else {
+                    panic!("{context}: history changed without a typed reference being found");
+                };
+                assert_eq!(
+                    service.engine.history().entries().first(),
+                    Some(&reference),
+                    "{context}: the reference found isn't at the top of history"
+                );
+            }
             if stale {
                 assert!(
                     outputs.is_empty(),
@@ -397,6 +479,11 @@ fn run(seed: u64) {
             let input = operator_input(&mut rng);
             let outputs = service.apply(input.clone());
             check_operator_step(&context, &before, &input, service.engine.live(), &outputs);
+            assert_eq!(
+                service.engine.history(),
+                &history_before,
+                "{context}: {input:?} changed history"
+            );
             outputs
         };
 
@@ -415,6 +502,7 @@ fn run(seed: u64) {
             }
         }
         check_display(&context, &service);
+        check_history(&context, service.engine.history());
         if let Screen::Showing { slide } = &service.engine.live().screen {
             let version = slide.text.split(' ').next().unwrap_or_default();
             assert!(
