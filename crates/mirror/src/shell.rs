@@ -56,7 +56,12 @@ impl Shell {
             .unwrap_or_default()
             .to_owned();
         Self {
-            engine: Engine::new(saved.live.clone(), saved.setup.clone(), version),
+            engine: Engine::new(
+                saved.live.clone(),
+                saved.setup.clone(),
+                saved.history.clone(),
+                version,
+            ),
             library,
             store,
             saved,
@@ -114,6 +119,7 @@ impl Shell {
             setup: self.engine.setup().clone(),
             version: Some(self.engine.navigator().version().to_owned())
                 .filter(|version| !version.is_empty()),
+            history: self.engine.history().clone(),
         };
         if now == self.saved && self.save_error.is_none() {
             return;

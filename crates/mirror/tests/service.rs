@@ -158,6 +158,40 @@ fn a_restart_comes_back_showing_what_was_live() {
     assert_eq!(restarted.engine().navigator().version(), "KJV");
 }
 
+#[test]
+fn history_keeps_the_references_looked_up_across_a_restart() {
+    let folder = tempfile::tempdir().unwrap();
+    let state = folder.path().join("live.json");
+    let mut shell = Shell::new(
+        bibles(folder.path()),
+        Store::new(state.clone()),
+        Box::new(|_: Outgoing<'_>| {}),
+    );
+    shell.handle(Input::Search("jn 3 16".to_owned()));
+    shell.handle(Input::Next);
+    shell.handle(Input::Search("ps 23".to_owned()));
+    shell.handle(Input::Search("xyz 1".to_owned()));
+    shell.handle(Input::Search("jn 3 99".to_owned()));
+    shell.handle(Input::Search("jn 3 16".to_owned()));
+    let looked_up = |shell: &Shell| -> Vec<String> {
+        shell
+            .engine()
+            .history()
+            .entries()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    // Newest first; arrows and lookups that find nothing add nothing, and a
+    // repeat moves to the top.
+    assert_eq!(looked_up(&shell), ["John 3:16", "Psalms 23"]);
+    drop(shell);
+
+    let reopened = Library::open(folder.path()).unwrap().0;
+    let restarted = Shell::new(reopened, Store::new(state), Box::new(|_: Outgoing<'_>| {}));
+    assert_eq!(looked_up(&restarted), ["John 3:16", "Psalms 23"]);
+}
+
 /// A `live.json` from before "follows the monitor" was renamed from `display`.
 const SAVED_AS_DISPLAY: &str = r#"{
   "live": {

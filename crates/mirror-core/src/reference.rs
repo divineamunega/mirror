@@ -14,6 +14,20 @@ pub struct Reference {
     book: Book,
     chapter: u16,
     verse: u16,
+    /// Whether the operator named a verse, or just the chapter ("ps 23").
+    #[serde(default)]
+    scope: Scope,
+}
+
+/// How much of a reference the operator typed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    /// "jn 3 16": shown as "John 3:16".
+    #[default]
+    Verse,
+    /// "ps 23" or "gen": starts at verse 1, shown as "Psalms 23".
+    Chapter,
 }
 
 impl Reference {
@@ -23,13 +37,17 @@ impl Reference {
             book,
             chapter,
             verse,
+            scope: Scope::Verse,
         })
     }
 
-    /// The first verse of a chapter.
+    /// The first verse of a chapter, named as the chapter.
     #[must_use]
     pub fn chapter_start(book: Book, chapter: u16) -> Option<Self> {
-        Self::new(book, chapter, 1)
+        Self::new(book, chapter, 1).map(|reference| Self {
+            scope: Scope::Chapter,
+            ..reference
+        })
     }
 
     #[must_use]
@@ -47,19 +65,31 @@ impl Reference {
         self.verse
     }
 
+    #[must_use]
+    pub fn scope(self) -> Scope {
+        self.scope
+    }
+
     /// Parses an operator's query. A bare book or chapter starts at its first verse.
     pub fn parse(query: &str) -> Result<Self, ParseError> {
         let lower = query.trim().to_lowercase();
         let (book_text, numbers) = split_book(&lower).ok_or(ParseError::NoBook)?;
         let book = find_book(book_text).ok_or(ParseError::UnknownBook)?;
         let (chapter, verse) = parse_numbers(numbers).ok_or(ParseError::BadNumbers)?;
-        Self::new(book, chapter, verse).ok_or(ParseError::BadNumbers)
+        match verse {
+            Some(verse) => Self::new(book, chapter, verse),
+            None => Self::chapter_start(book, chapter),
+        }
+        .ok_or(ParseError::BadNumbers)
     }
 }
 
 impl fmt::Display for Reference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {}:{}", self.book, self.chapter, self.verse)
+        match self.scope {
+            Scope::Verse => write!(f, "{} {}:{}", self.book, self.chapter, self.verse),
+            Scope::Chapter => write!(f, "{} {}", self.book, self.chapter),
+        }
     }
 }
 
@@ -100,7 +130,8 @@ fn split_book(text: &str) -> Option<(&str, &str)> {
 
 /// Parses "", "3", "3:16", "3 16", "3.16" and ranges such as "3:16-18" or
 /// "3:16-4:2". Only the start matters: the operator moves on with the arrows.
-fn parse_numbers(text: &str) -> Option<(u16, u16)> {
+/// The verse is `None` when only a chapter was typed.
+fn parse_numbers(text: &str) -> Option<(u16, Option<u16>)> {
     let start = text.split('-').next()?.trim();
     if text.matches('-').count() > 1 {
         return None;
@@ -112,15 +143,15 @@ fn parse_numbers(text: &str) -> Option<(u16, u16)> {
         }
     }
     if start.is_empty() {
-        return Some((1, 1));
+        return Some((1, None));
     }
     let mut parts = start
         .split(|c: char| c == ':' || c == '.' || c.is_whitespace())
         .filter(|p| !p.is_empty());
     let chapter = parts.next()?.parse().ok()?;
     let verse = match parts.next() {
-        Some(verse) => verse.parse().ok()?,
-        None => 1,
+        Some(verse) => Some(verse.parse().ok()?),
+        None => None,
     };
     parts.next().is_none().then_some((chapter, verse))
 }

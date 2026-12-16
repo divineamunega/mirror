@@ -118,6 +118,14 @@ enum Turn {
     Book,
 }
 
+/// Why a chapter is being looked up: history records only what the operator
+/// typed, not the same verse read again in another version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cause {
+    Typed,
+    Reread,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum State {
     Idle,
@@ -126,6 +134,7 @@ enum State {
     Searching {
         request: RequestId,
         reference: Reference,
+        cause: Cause,
     },
     /// The reference parsed but isn't in the Bible.
     Missing(LookupError),
@@ -190,6 +199,8 @@ pub enum NavEffect {
         chapter: ChapterWanted,
     },
     Present(Slide),
+    /// A reference the operator typed was found.
+    Found(Reference),
 }
 
 /// What the control window shows about the navigator.
@@ -239,20 +250,20 @@ impl Navigator {
         let state = std::mem::replace(&mut self.state, State::Idle);
         let (state, effects) = match (state, event) {
             (_, NavEvent::Search(query)) => match Reference::parse(&query) {
-                Ok(reference) => self.search(reference),
+                Ok(reference) => self.search(reference, Cause::Typed),
                 Err(error) => (State::Invalid(error), vec![]),
             },
             (State::Ready { chapter, cursor } | State::Turning { chapter, cursor, .. }, NavEvent::UseVersion(version)) => {
                 self.version = version;
                 let verse = chapter.verses.get(cursor).map_or(1, |v| v.number);
                 match Reference::new(chapter.book, chapter.number, verse) {
-                    Some(reference) => self.search(reference),
+                    Some(reference) => self.search(reference, Cause::Reread),
                     None => (State::Ready { chapter, cursor }, vec![]),
                 }
             }
-            (State::Searching { reference, .. }, NavEvent::UseVersion(version)) => {
+            (State::Searching { reference, cause, .. }, NavEvent::UseVersion(version)) => {
                 self.version = version;
-                self.search(reference)
+                self.search(reference, cause)
             }
             (state @ (State::Idle | State::Invalid(_) | State::Missing(_)), NavEvent::UseVersion(version)) => {
                 self.version = version;
@@ -286,9 +297,9 @@ impl Navigator {
                     (State::Ready { chapter, cursor }, vec![])
                 }
             }
-            (State::Searching { request, reference }, NavEvent::Found { request: reply, result }) if reply == request => {
+            (State::Searching { request, reference, cause }, NavEvent::Found { request: reply, result }) if reply == request => {
                 match result {
-                    Ok(chapter) => land(chapter, Landing::Verse(reference.verse())),
+                    Ok(chapter) => found(chapter, reference, cause),
                     Err(error) => (State::Missing(error), vec![]),
                 }
             }
@@ -344,7 +355,7 @@ impl Navigator {
         self.last_request
     }
 
-    fn search(&mut self, reference: Reference) -> (State, Vec<NavEffect>) {
+    fn search(&mut self, reference: Reference, cause: Cause) -> (State, Vec<NavEffect>) {
         let request = self.next_request();
         let effect = NavEffect::Lookup {
             request,
@@ -352,7 +363,14 @@ impl Navigator {
             book: reference.book(),
             chapter: ChapterWanted::Number(reference.chapter()),
         };
-        (State::Searching { request, reference }, vec![effect])
+        (
+            State::Searching {
+                request,
+                reference,
+                cause,
+            },
+            vec![effect],
+        )
     }
 
     fn turn(
@@ -389,6 +407,16 @@ fn present(chapter: Chapter, cursor: usize) -> (State, Vec<NavEffect>) {
         .into_iter()
         .collect();
     (State::Ready { chapter, cursor }, effects)
+}
+
+/// The chapter a search asked for arrived. History hears of it only if the
+/// operator typed the reference and its verse is there.
+fn found(chapter: Chapter, reference: Reference, cause: Cause) -> (State, Vec<NavEffect>) {
+    let (state, mut effects) = land(chapter, Landing::Verse(reference.verse()));
+    if let (State::Ready { .. }, Cause::Typed) = (&state, cause) {
+        effects.push(NavEffect::Found(reference));
+    }
+    (state, effects)
 }
 
 fn land(chapter: Chapter, landing: Landing) -> (State, Vec<NavEffect>) {

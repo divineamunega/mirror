@@ -18,6 +18,12 @@ its verses and carry on into the next or previous chapter, and across books.
 **Slide.** One verse as it appears on screen: its text, and its reference
 line ("John 3:16 KJV").
 
+**History.** The last 9 references the operator looked up, newest first,
+shown under the search box. Only a reference the operator typed, and that
+was found, goes in; moving with the arrows or changing version adds
+nothing. Looking one up again moves it to the top. Saved with live, so it
+survives a restart, and never shown on the output.
+
 **Live.** What OBS is showing right now: the screen, the look and the output
 size. Mirror saves it on every change, so a restart comes back showing the
 same thing.

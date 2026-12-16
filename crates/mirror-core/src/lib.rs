@@ -6,6 +6,7 @@ pub mod book;
 pub mod display;
 pub mod engine;
 pub mod fade;
+pub mod history;
 pub mod layout;
 pub mod link;
 pub mod live;
