@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use crate::machine::{Named, StateMachine, Transition, edge};
 use crate::reference::Reference;
 
-/// How many references history keeps: one for each of Alt 1–9.
+/// How many references history keeps: few enough to recall each by a
+/// single number key.
 pub const KEPT: usize = 9;
 
 /// At most [`KEPT`] references, newest first, none twice. A save that breaks

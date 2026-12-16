@@ -143,7 +143,7 @@ impl Engine {
                     self = engine;
                     outputs.extend(published);
                 }
-                NavEffect::Found(reference) => {
+                NavEffect::LookedUp(reference) => {
                     self.history = self.history.step(HistoryEvent::Record(reference));
                 }
             }

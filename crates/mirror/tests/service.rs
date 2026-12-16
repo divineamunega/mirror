@@ -221,6 +221,8 @@ fn an_upgrade_keeps_the_size_that_followed_the_monitor() {
         Box::new(|_: Outgoing<'_>| {}),
     );
 
+    // Saves from before history start with none.
+    assert!(shell.engine().history().entries().is_empty());
     // Saves from before the Display have it switched off, with no monitor.
     assert_eq!(shell.engine().setup(), &Setup::default());
     assert_eq!(shell.engine().setup().display, Switch::Off);

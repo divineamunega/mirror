@@ -199,8 +199,8 @@ pub enum NavEffect {
         chapter: ChapterWanted,
     },
     Present(Slide),
-    /// A reference the operator typed was found.
-    Found(Reference),
+    /// A reference the operator typed was found, for history.
+    LookedUp(Reference),
 }
 
 /// What the control window shows about the navigator.
@@ -414,7 +414,7 @@ fn present(chapter: Chapter, cursor: usize) -> (State, Vec<NavEffect>) {
 fn found(chapter: Chapter, reference: Reference, cause: Cause) -> (State, Vec<NavEffect>) {
     let (state, mut effects) = land(chapter, Landing::Verse(reference.verse()));
     if let (State::Ready { .. }, Cause::Typed) = (&state, cause) {
-        effects.push(NavEffect::Found(reference));
+        effects.push(NavEffect::LookedUp(reference));
     }
     (state, effects)
 }
