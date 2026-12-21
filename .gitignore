@@ -4,3 +4,7 @@ node_modules/
 /site/dist/
 /site/.astro/
 
+
+# Design skill working files
+/.hallmark/
+/.impeccable/
