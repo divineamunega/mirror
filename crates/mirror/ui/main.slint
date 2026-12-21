@@ -437,8 +437,10 @@ component NumberBox inherits Rectangle {
 component Setting inherits HorizontalLayout {
     in property <string> label;
     in property <string> value;
+    // Shorter on a short window, so the health strip stays on screen.
+    in property <length> row-height: 34px;
     spacing: 12px;
-    height: 34px;
+    height: root.row-height;
     Text {
         text: root.label;
         width: 96px;
@@ -543,6 +545,8 @@ export component AppWindow inherits Window {
     // Looks up a history entry again, newest first from 0.
     callback recall(int);
     callback clear();
+    // Empties history. Only in Setup, with no shortcut.
+    callback clear-history();
     callback toggle-black();
     callback restyle();
     callback use-version(int);
@@ -567,7 +571,8 @@ export component AppWindow inherits Window {
     // the health strip, with a gap between each.
     property <length> column-gap: root.compact ? 8px : 12px;
     property <length> settings-gap: root.compact ? 4px : 10px;
-    property <length> settings-height: 4 * 34px + 3 * root.settings-gap;
+    property <length> setting-height: root.compact ? 30px : 34px;
+    property <length> settings-height: 5 * root.setting-height + 4 * root.settings-gap;
     property <length> beside-preview: 2 * root.edge + 26px + 44px + 34px + root.settings-height + root.health-height + 6 * root.column-gap;
 
     // The number key pressed with Alt, 1 to 9, or 0 for any other key. On a
@@ -1101,11 +1106,12 @@ export component AppWindow inherits Window {
                 }
 
                 VerticalLayout {
-                    // Four rows, whichever tab is showing.
+                    // Five rows, whichever tab is showing.
                     height: root.settings-height;
                     if root.settings-tab == SettingsTab.look: VerticalLayout {
                         spacing: root.settings-gap;
                         Setting {
+                            row-height: root.setting-height;
                             label: "Text size";
                             value: round(root.scale) + "%";
                             Level {
@@ -1121,6 +1127,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Setting {
+                            row-height: root.setting-height;
                             label: "Darken";
                             value: round(root.darken) + "%";
                             Level {
@@ -1136,6 +1143,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Setting {
+                            row-height: root.setting-height;
                             label: "Background";
                             value: "";
                             // The swatches narrow together when the column does.
@@ -1178,6 +1186,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Setting {
+                            row-height: root.setting-height;
                             label: "Reference";
                             value: root.show-reference ? "Shown" : "Hidden";
                             HorizontalLayout {
@@ -1196,6 +1205,7 @@ export component AppWindow inherits Window {
                         spacing: root.settings-gap;
                         alignment: start;
                         Setting {
+                            row-height: root.setting-height;
                             label: "NDI";
                             value: root.ndi-on ? "On" : "Off";
                             HorizontalLayout {
@@ -1218,10 +1228,11 @@ export component AppWindow inherits Window {
                             }
                         }
                         Setting {
+                            row-height: root.setting-height;
                             label: "Output size";
                             value: "";
                             if !root.custom-size-open: size-button := Rectangle {
-                                y: 3px;
+                                y: (root.setting-height - 28px) / 2;
                                 height: 28px;
                                 horizontal-stretch: 1;
                                 border-radius: 7px;
@@ -1301,7 +1312,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             if root.custom-size-open: HorizontalLayout {
-                                y: 3px;
+                                y: (root.setting-height - 28px) / 2;
                                 height: 28px;
                                 spacing: 6px;
                                 horizontal-stretch: 1;
@@ -1337,6 +1348,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Setting {
+                            row-height: root.setting-height;
                             label: "Display";
                             value: root.display-on ? "On" : "Off";
                             HorizontalLayout {
@@ -1359,6 +1371,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Setting {
+                            row-height: root.setting-height;
                             label: "Monitor";
                             value: "";
                             // Mirror never picks a monitor, and never the
@@ -1372,7 +1385,7 @@ export component AppWindow inherits Window {
                                 overflow: elide;
                             }
                             if root.monitors.length >= 2: Rectangle {
-                                y: 3px;
+                                y: (root.setting-height - 28px) / 2;
                                 height: 28px;
                                 horizontal-stretch: 1;
                                 border-radius: 7px;
@@ -1434,6 +1447,66 @@ export component AppWindow inherits Window {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                        Setting {
+                            row-height: root.setting-height;
+                            label: "History";
+                            value: "";
+                            HorizontalLayout {
+                                alignment: start;
+                                horizontal-stretch: 1;
+                                Rectangle {
+                                    y: (root.setting-height - 28px) / 2;
+                                    height: 28px;
+                                    width: max(96px, clear-history-text.preferred-width + 28px);
+                                    border-radius: 7px;
+                                    border-width: clear-history-keys.has-focus ? 2px : 1px;
+                                    border-color: clear-history-keys.has-focus ? Palette.accent : Palette.line;
+                                    background: clear-history-touch.pressed ? Palette.line
+                                        : clear-history-touch.has-hover && root.history.length > 0 ? Palette.hover : Palette.raised;
+                                    animate background { duration: 150ms; easing: ease-out; }
+                                    accessible-role: button;
+                                    accessible-label: "Clear history";
+                                    accessible-enabled: root.history.length > 0;
+                                    accessible-action-default => {
+                                        if (root.history.length > 0) {
+                                            root.clear-history();
+                                            root.refocus();
+                                        }
+                                    }
+                                    // Tab reaches it while there's history to clear,
+                                    // Space or Enter clears it; a click never takes
+                                    // the keyboard from the search box.
+                                    clear-history-keys := FocusScope {
+                                        x: 0;
+                                        width: 0px;
+                                        enabled: root.history.length > 0;
+                                        key-pressed(event) => {
+                                            if (event.text == Key.Space || event.text == Key.Return) {
+                                                root.clear-history();
+                                                root.refocus();
+                                                return accept;
+                                            }
+                                            reject
+                                        }
+                                    }
+                                    clear-history-touch := TouchArea {
+                                        enabled: root.history.length > 0;
+                                        mouse-cursor: root.history.length > 0 ? pointer : default;
+                                        clicked => {
+                                            root.clear-history();
+                                            root.refocus();
+                                        }
+                                    }
+                                    clear-history-text := Text {
+                                        text: "Clear history";
+                                        font-weight: 600;
+                                        color: root.history.length > 0 ? Palette.ink : Palette.muted;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
                                     }
                                 }
                             }

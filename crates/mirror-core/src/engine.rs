@@ -20,6 +20,8 @@ pub enum Input {
     /// Looks up a history entry again, newest first from 0. A number with
     /// nothing behind it does nothing.
     Recall(usize),
+    /// Empties history. Live stays as it is.
+    ClearHistory,
     UseVersion(String),
     Next,
     Previous,
@@ -130,6 +132,10 @@ impl Engine {
                 Some(reference) => NavEvent::Recall(*reference),
                 None => return (self, vec![]),
             },
+            Input::ClearHistory => {
+                self.history = self.history.step(HistoryEvent::Clear);
+                return (self, vec![]);
+            }
             Input::UseVersion(version) => NavEvent::UseVersion(version),
             Input::Next => NavEvent::Next,
             Input::Previous => NavEvent::Previous,

@@ -254,6 +254,32 @@ fn recalling_history_is_the_same_as_looking_it_up_again() {
     assert_eq!(shell.engine(), &before);
 }
 
+#[test]
+fn clearing_history_empties_it_for_good_and_leaves_live_alone() {
+    let folder = tempfile::tempdir().unwrap();
+    let state = folder.path().join("live.json");
+    let mut shell = Shell::new(
+        bibles(folder.path()),
+        Store::new(state.clone()),
+        Box::new(|_: Outgoing<'_>| {}),
+    );
+    shell.handle(Input::Search("jn 3 16".to_owned()));
+    shell.handle(Input::Search("ps 23".to_owned()));
+    let live = shell.engine().live().clone();
+    assert_eq!(shell.engine().history().entries().len(), 2);
+
+    shell.handle(Input::ClearHistory);
+    assert!(shell.engine().history().entries().is_empty());
+    assert_eq!(shell.engine().live(), &live);
+    drop(shell);
+
+    // The empty history is what was saved: a restart doesn't bring it back.
+    let reopened = Library::open(folder.path()).unwrap().0;
+    let restarted = Shell::new(reopened, Store::new(state), Box::new(|_: Outgoing<'_>| {}));
+    assert!(restarted.engine().history().entries().is_empty());
+    assert_eq!(restarted.engine().live(), &live);
+}
+
 /// A `live.json` from before "follows the monitor" was renamed from `display`.
 const SAVED_AS_DISPLAY: &str = r#"{
   "live": {

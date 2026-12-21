@@ -24,6 +24,7 @@
 //! - a restart comes back with the same history
 //! - recalling a history entry does exactly what typing it again would, and
 //!   a number with nothing behind it does nothing
+//! - clearing history empties it, and never changes what's live or publishes
 
 #![allow(
     clippy::expect_used,
@@ -144,6 +145,7 @@ impl Service {
             | Input::Next
             | Input::Previous
             | Input::Select(_)
+            | Input::ClearHistory
             | Input::Clear
             | Input::ToggleBlack
             | Input::Restyle(_)
@@ -220,9 +222,10 @@ fn arrangement(rng: &mut ChaCha8Rng) -> Monitors {
 }
 
 fn operator_input(rng: &mut ChaCha8Rng) -> Input {
-    match rng.random_range(0..14) {
+    match rng.random_range(0..15) {
         0 | 1 => Input::Search(QUERIES[rng.random_range(0..QUERIES.len())].to_owned()),
         13 => Input::Recall(rng.random_range(0..KEPT)),
+        14 => Input::ClearHistory,
         2 | 3 => Input::Next,
         4 => Input::Previous,
         5 => Input::Select(rng.random_range(0..5)),
@@ -282,7 +285,7 @@ fn check_operator_step(
     after: &Live,
     outputs: &[Output],
 ) {
-    if let Input::Setup(_) | Input::Monitors(_) = input {
+    if let Input::Setup(_) | Input::Monitors(_) | Input::ClearHistory = input {
         assert_eq!(after, before, "{context}: {input:?} changed live");
         assert!(
             !outputs
@@ -376,6 +379,19 @@ fn check_history(context: &str, history: &History) {
             .all(|(index, entry)| !entries[..index].contains(entry)),
         "{context}: history holds a reference twice"
     );
+}
+
+/// Only a lookup the operator typed adds to history, and only clearing
+/// empties it: nothing else the operator does touches it.
+fn check_operator_history(context: &str, input: &Input, after: &History, before: &History) {
+    if *input == Input::ClearHistory {
+        assert!(
+            after.entries().is_empty(),
+            "{context}: clearing left history behind"
+        );
+    } else {
+        assert_eq!(after, before, "{context}: {input:?} changed history");
+    }
 }
 
 /// A recall is the same as typing the entry again: the same engine and the
@@ -504,11 +520,7 @@ fn run(seed: u64) {
             }
             let outputs = service.apply(input.clone());
             check_operator_step(&context, &before, &input, service.engine.live(), &outputs);
-            assert_eq!(
-                service.engine.history(),
-                &history_before,
-                "{context}: {input:?} changed history"
-            );
+            check_operator_history(&context, &input, service.engine.history(), &history_before);
             outputs
         };
 

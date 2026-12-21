@@ -344,6 +344,7 @@ fn history() {
             new.into_iter()
                 .chain(entries.last())
                 .map(|reference| HistoryEvent::Record(*reference))
+                .chain([HistoryEvent::Clear])
                 .collect()
         },
         |history, event| (history.step(event), (), 0),

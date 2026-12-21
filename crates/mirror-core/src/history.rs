@@ -23,12 +23,15 @@ pub struct History {
 pub enum HistoryEvent {
     /// A reference the operator typed was found.
     Record(Reference),
+    /// The operator emptied history, say before a new service.
+    Clear,
 }
 
 impl Named for HistoryEvent {
     fn name(&self) -> &'static str {
         match self {
             Self::Record(_) => "record",
+            Self::Clear => "clear",
         }
     }
 }
@@ -48,6 +51,7 @@ impl History {
                 self.entries.insert(0, reference);
                 self.entries.truncate(KEPT);
             }
+            HistoryEvent::Clear => self.entries.clear(),
         }
         self
     }
@@ -72,12 +76,14 @@ impl From<History> for Vec<Reference> {
 
 impl StateMachine for History {
     const NAME: &'static str = "History";
-    const PURPOSE: &'static str = "The references the operator looked up, newest first. Only a reference the operator typed, and that was found, is recorded; the oldest drops off past nine.";
+    const PURPOSE: &'static str = "The references the operator looked up, newest first. Only a reference the operator typed, and that was found, is recorded; the oldest drops off past nine. The operator can clear it.";
     const TRANSITIONS: &'static [Transition] = &[
         edge("empty", "record", "some"),
         edge("some", "record", "some"),
         edge("some", "record", "full"),
         edge("full", "record", "full"),
+        edge("some", "clear", "empty"),
+        edge("full", "clear", "empty"),
     ];
     type Event = HistoryEvent;
 
