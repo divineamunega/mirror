@@ -47,7 +47,7 @@ receiving the verses.
 ## During the service
 
 [Going back to a verse](history.md): recalling a verse from History with
-**Alt 1–9**.
+**Alt 1–9**, and how to clear it before a new service.
 
 ## Sharp text
 

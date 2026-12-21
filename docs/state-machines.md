@@ -73,7 +73,7 @@ stateDiagram-v2
 
 ## History
 
-The references the operator looked up, newest first. Only a reference the operator typed, and that was found, is recorded; the oldest drops off past nine.
+The references the operator looked up, newest first. Only a reference the operator typed, and that was found, is recorded; the oldest drops off past nine. The operator can clear it.
 
 ```mermaid
 stateDiagram-v2
@@ -81,6 +81,8 @@ stateDiagram-v2
     some --> some: record
     some --> full: record
     full --> full: record
+    some --> empty: clear
+    full --> empty: clear
 ```
 
 ## Output link

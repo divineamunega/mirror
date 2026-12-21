@@ -543,6 +543,8 @@ export component AppWindow inherits Window {
     // Looks up a history entry again, newest first from 0.
     callback recall(int);
     callback clear();
+    // Empties history. Only in Setup, with no shortcut.
+    callback clear-history();
     callback toggle-black();
     callback restyle();
     callback use-version(int);
@@ -567,7 +569,7 @@ export component AppWindow inherits Window {
     // the health strip, with a gap between each.
     property <length> column-gap: root.compact ? 8px : 12px;
     property <length> settings-gap: root.compact ? 4px : 10px;
-    property <length> settings-height: 4 * 34px + 3 * root.settings-gap;
+    property <length> settings-height: 5 * 34px + 4 * root.settings-gap;
     property <length> beside-preview: 2 * root.edge + 26px + 44px + 34px + root.settings-height + root.health-height + 6 * root.column-gap;
 
     // The number key pressed with Alt, 1 to 9, or 0 for any other key. On a
@@ -1101,7 +1103,7 @@ export component AppWindow inherits Window {
                 }
 
                 VerticalLayout {
-                    // Four rows, whichever tab is showing.
+                    // Five rows, whichever tab is showing.
                     height: root.settings-height;
                     if root.settings-tab == SettingsTab.look: VerticalLayout {
                         spacing: root.settings-gap;
@@ -1434,6 +1436,44 @@ export component AppWindow inherits Window {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                        Setting {
+                            label: "History";
+                            value: "";
+                            HorizontalLayout {
+                                alignment: start;
+                                horizontal-stretch: 1;
+                                Rectangle {
+                                    y: 3px;
+                                    height: 28px;
+                                    width: max(96px, clear-history-text.preferred-width + 28px);
+                                    border-radius: 7px;
+                                    border-width: 1px;
+                                    border-color: Palette.line;
+                                    background: clear-history-touch.pressed ? Palette.line
+                                        : clear-history-touch.has-hover && root.history.length > 0 ? Palette.hover : Palette.raised;
+                                    animate background { duration: 150ms; easing: ease-out; }
+                                    accessible-role: button;
+                                    accessible-label: "Clear history";
+                                    accessible-enabled: root.history.length > 0;
+                                    accessible-action-default => { root.clear-history(); }
+                                    clear-history-touch := TouchArea {
+                                        enabled: root.history.length > 0;
+                                        mouse-cursor: root.history.length > 0 ? pointer : default;
+                                        clicked => {
+                                            root.clear-history();
+                                            root.refocus();
+                                        }
+                                    }
+                                    clear-history-text := Text {
+                                        text: "Clear history";
+                                        font-weight: 600;
+                                        color: root.history.length > 0 ? Palette.ink : Palette.muted;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
                                     }
                                 }
                             }

@@ -439,6 +439,7 @@ fn setup(window: &AppWindow, app: &Rc<RefCell<App>>, args: &Args, output: Output
     window.on_next(on(|_| Some(Input::Next)));
     window.on_previous(on(|_| Some(Input::Previous)));
     window.on_clear(on(|_| Some(Input::Clear)));
+    window.on_clear_history(on(|_| Some(Input::ClearHistory)));
     window.on_toggle_black(on(|_| Some(Input::ToggleBlack)));
     window.on_restyle(on(|window| Some(Input::Restyle(look_from(window)))));
 

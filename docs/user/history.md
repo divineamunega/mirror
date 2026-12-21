@@ -30,3 +30,15 @@ reference or the arrow keys.
 The chip for the verse on screen is outlined in red and says **LIVE**.
 
 History is kept when Mirror restarts. Past nine, the oldest drops off.
+
+## Clear history
+
+History never empties by itself. Before a new service, you may want a fresh
+start: open **Setup** (next to **Look**) and press **Clear history**.
+
+- The chips go, and the row goes back to "Verses you look up appear here".
+- What is on screen stays exactly as it is. Clearing doesn't touch live.
+- History stays empty after Mirror restarts.
+
+The button is in Setup, with no keyboard shortcut, so it can't be pressed by
+accident during a service.
