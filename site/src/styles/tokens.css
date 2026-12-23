@@ -35,7 +35,7 @@
   --dur-long: 420ms;
 
   /* Layout */
-  --container: 1360px;
+  --container: 1480px;
   --gutter: 48px;
   --gap-columns: 32px;
   --section-gap-s: 96px;
@@ -51,7 +51,7 @@
   --z-toast: 500;
 
   /* Palette — every hue derived strictly from site/public/icon.svg */
-  --color-paper: oklch(15.5% 0.008 250);       /* #0C0F11 logo tile */
+  --color-paper: oklch(13.6% 0.006 250);       /* #07090B the room, a step under the logo tile */
   --color-paper-2: oklch(18.6% 0.013 256);     /* lifted obsidian */
   --color-paper-3: oklch(22.4% 0.017 262);     /* keycap & interactive field */
   --color-ink: oklch(97.5% 0.006 262);         /* crisp white foreground */
@@ -70,20 +70,31 @@
   --color-surface: oklch(59% 0.197 273);       /* #5B6CF0 surface line indigo */
   --color-focus: oklch(79% 0.104 217);
 
+  /* The app's own window, from crates/mirror/ui/main.slint */
+  --app-bg: #0c0f11;
+  --app-panel: #131719;
+  --app-raised: #1d2124;
+  --app-hover: #262b2e;
+  --app-line: #303539;
+  --app-ink: #eef0f2;
+  --app-ink-2: #c3c8cc;
+  --app-muted: #98a0a5;
+  --app-accent: #65bde8;
+  --app-selected: #10364a;
+  --app-tally: #ed463f;
+
   /* Typography */
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Switzer", ui-sans-serif, system-ui, sans-serif;
+  --font-screen: "Open Sans", ui-sans-serif, system-ui, sans-serif;
   --font-code: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --tracking-display: -0.028em;
   --display-weight: 700;
 
   /* Geometry & elevation */
-  --radius-stage: 24px;
   --radius-card: 16px;
   --radius-inner: 10px;
   --radius-key: 8px;
   --radius-pill: 999px;
   --rule-hair: 1px;
-  --shadow-stage: 0 36px 90px -28px oklch(4% 0.02 262 / 0.88);
-  --shadow-card: 0 24px 60px -28px oklch(4% 0.02 262 / 0.78);
 }

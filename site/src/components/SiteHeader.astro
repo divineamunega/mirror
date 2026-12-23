@@ -10,10 +10,7 @@ const onHome = currentPath === "/";
 const onGuides = currentPath.startsWith("/guides");
 ---
 
-<header
-  class:list={["site-header", onHome && "site-header--reveal"]}
-  data-reveal-nav={onHome ? "true" : undefined}
->
+<header class:list={["site-header", onHome && "site-header--over"]}>
   <div class="container site-header__inner">
     <a class="brand-link" href="/" aria-label="Mirror home">
       <img
@@ -50,16 +47,11 @@ const onGuides = currentPath.startsWith("/guides");
 {
   onHome && (
     <script>
-      const header = document.querySelector<HTMLElement>("[data-reveal-nav]");
-      if (header) {
-        const update = () => {
-          const y = window.scrollY || document.documentElement.scrollTop || 0;
-          header.classList.toggle("is-scrolled", y > 64);
-        };
-        update();
-        window.addEventListener("scroll", update, { passive: true });
-        document.addEventListener("scroll", update, { passive: true });
-      }
+      // Clear over the hero, solid once the page has moved under it.
+      const header = document.querySelector<HTMLElement>(".site-header--over");
+      const update = () => header?.classList.toggle("is-scrolled", window.scrollY > 24);
+      update();
+      window.addEventListener("scroll", update, { passive: true });
     </script>
   )
 }

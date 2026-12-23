@@ -1,9 +1,17 @@
 ---
 import { GUIDES } from "../lib/guides";
 import { ALL_RELEASES_PAGE, REPO_URL } from "../lib/release";
+
+interface Props {
+  /** The home page's floor: the big name above is reflected in it. */
+  reflect?: boolean;
+}
+
+const { reflect = false } = Astro.props;
 ---
 
-<footer class="site-footer">
+<footer class:list={["site-footer", reflect && "site-footer--floor"]}>
+  {reflect && <p class="wordmark wordmark--reflection" aria-hidden="true">Mirror</p>}
   <div class="container site-footer__grid">
     <div class="site-footer__brand">
       <a class="brand-link" href="/" aria-label="Mirror home">

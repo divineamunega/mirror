@@ -15,6 +15,12 @@ const nextGuide =
   currentIndex >= 0 && currentIndex < GUIDES.length - 1
     ? GUIDES[currentIndex + 1]
     : null;
+const subtitle =
+  guide.duration === ""
+    ? "During the service"
+    : guide.duration === "Start here"
+      ? "NDI and Display setup overview"
+      : `Setup time: about ${guide.duration}`;
 const tocHeadings = headings.filter((h) => h.depth === 2);
 ---
 
@@ -69,11 +75,7 @@ const tocHeadings = headings.filter((h) => h.depth === 2);
         <header class="guide-article__header">
           <h1 class="guide-article__title">{guide.title}</h1>
           <p class="guide-article__sub">
-            {
-              guide.duration === "Start here"
-                ? "NDI and Display setup overview"
-                : `Setup time: about ${guide.duration}`
-            }
+            {subtitle}
           </p>
         </header>
 
