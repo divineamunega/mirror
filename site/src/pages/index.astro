@@ -1,101 +1,95 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import DownloadControl from "../components/DownloadControl.astro";
-import Grainient from "../components/Grainient.astro";
-import { getLatestRelease, REPO_URL } from "../lib/release";
+import { ALL_RELEASES_PAGE, getLatestRelease, type PlatformId } from "../lib/release";
+import { LOOKS, TITLE_LOOK } from "../scripts/slide";
+import "../styles/home.css";
 
 const release = await getLatestRelease();
 
-const heroColors = [
-  "#0C0F11",
-  "#121C3A",
-  "#1F357A",
-  "#4A8DF7",
-  "#5B6CF0",
-  "#8B5CF6",
-  "#62CBE6",
-];
+const examples = ["ps 23", "rom 8 28", "1 cor 13 4"];
 
-const closeColors = [
-  "#0C0F11",
-  "#131C3A",
-  "#263A82",
-  "#4A8DF7",
-  "#5B6CF0",
-  "#8B5CF6",
-  "#C3A8F7",
-];
+interface Key {
+  cap: string;
+  /** Width in quarter keys. */
+  wide?: number;
+  command?: string;
+  does?: string;
+  /** Held with another key, so lit but not pressed on its own. */
+  held?: boolean;
+}
 
-const initialChapterVerses = [
-  {
-    num: 8,
-    text: "Come, behold the works of the LORD, what desolations he hath made in the earth.",
-  },
-  {
-    num: 9,
-    text: "He maketh wars to cease unto the end of the earth; he breaketh the bow, and cutteth the spear in sunder; he burneth the chariot in the fire.",
-  },
-  {
-    num: 10,
-    text: "Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.",
-    active: true,
-  },
-  {
-    num: 11,
-    text: "The LORD of hosts is with us; the God of Jacob is our refuge. Selah.",
-  },
-];
+const caps = (letters: string): Key[] => letters.split(" ").map((cap) => ({ cap }));
 
-const cues = [
-  { id: "ps-46-10", key: "ps 46 10", label: "Psalms 46:10" },
-  { id: "jn-3-16", key: "jn 3 16", label: "John 3:16" },
-  { id: "next", key: "Down", label: "Next verse" },
-  { id: "jn-1-5", key: "jn 1 5", label: "John 1:5" },
-  { id: "black", key: "Ctrl B", label: "Black screen" },
-  { id: "clear", key: "Ctrl L", label: "Clear text" },
+const keyboard: Key[][] = [
+  [
+    { cap: "`" },
+    { cap: "1", command: "version-1", does: "KJV" },
+    { cap: "2", command: "version-2", does: "ASV" },
+    { cap: "3", command: "version-3", does: "WEB" },
+    ...caps("4 5 6 7 8 9 0"),
+    { cap: "−", command: "smaller", does: "Smaller" },
+    { cap: "+", command: "larger", does: "Larger" },
+    { cap: "⌫", wide: 8 },
+  ],
+  [{ cap: "Tab", wide: 6 }, ...caps("Q W E R T Y U I O P [ ]"), { cap: "\\", wide: 6 }],
+  [
+    { cap: "Caps", wide: 7 },
+    ...caps("A S D F G H J K"),
+    { cap: "L", command: "clear", does: "Clear" },
+    ...caps("; '"),
+    { cap: "Enter", wide: 9, command: "show", does: "Put it on screen" },
+  ],
+  [
+    { cap: "Shift", wide: 9 },
+    ...caps("Z X C V"),
+    { cap: "B", command: "black", does: "Black" },
+    ...caps("N M , . /"),
+    { cap: "Shift", wide: 7 },
+    { cap: "↑", command: "previous", does: "Back" },
+  ],
+  [
+    { cap: "Ctrl", wide: 5, held: true },
+    { cap: "", wide: 5 },
+    { cap: "Alt", wide: 5 },
+    { cap: "", wide: 25 },
+    { cap: "Alt" },
+    { cap: "Ctrl", held: true },
+    { cap: "←" },
+    { cap: "↓", command: "next", does: "Next" },
+    { cap: "→" },
+  ],
 ];
+const withCtrl = new Set(["black", "clear", "smaller", "larger", "version-1", "version-2", "version-3"]);
 
-const bgSwatches = [
-  { id: "night", label: "Night" },
-  { id: "black", label: "Pure black" },
-  { id: "sapphire", label: "Deep blue" },
-  { id: "violet", label: "Dusk violet" },
-  { id: "horizon", label: "Horizon" },
-];
-
-const receivers = [
+const places = [
   {
     name: "OBS Studio",
-    note: "Show verses on your livestream or layer them cleanly over your camera feed.",
+    note: "Show verses on your livestream, full screen or laid over a camera.",
     href: "/guides/obs/",
-    linkLabel: "OBS guide",
   },
   {
     name: "vMix",
-    note: "Add Mirror directly as a live input with no extra plugins to install.",
+    note: "Add Mirror as a live input. There are no extra plugins to install.",
     href: "/guides/vmix/",
-    linkLabel: "vMix guide",
   },
   {
     name: "ProPresenter 7",
-    note: "Pull verses right into ProPresenter and send them to your sanctuary screens.",
+    note: "Bring verses in as a video input and send them to your audience screens.",
     href: "/guides/propresenter/",
-    linkLabel: "ProPresenter guide",
   },
   {
-    name: "Projector",
-    note: "No other software needed. Plug in a second screen and send verses straight to the room.",
+    name: "Just a projector",
+    note: "Plug in a second screen and Mirror fills it. No other software needed.",
     href: "/guides/",
-    linkLabel: "Setup guide",
   },
 ];
 
-const shortcuts = [
-  { key: "Enter", does: "Show the verse you typed" },
-  { key: "Up / Down", does: "Move to the next or previous verse" },
-  { key: "Ctrl B", does: "Fade the screen to black, or bring it back" },
-  { key: "Ctrl L", does: "Clear the text and keep the background" },
-  { key: "Ctrl 1 to 9", does: "Switch Bible translation on the spot" },
+const installers: { id: PlatformId; name: string }[] = [
+  { id: "windows", name: "Windows" },
+  { id: "macos", name: "macOS" },
+  { id: "linux-deb", name: "Linux .deb" },
+  { id: "linux-appimage", name: "Linux AppImage" },
 ];
 ---
 
@@ -104,302 +98,237 @@ const shortcuts = [
   description="Type a verse reference and put it straight on your church screens, projector, or livestream. Free and offline."
   currentPath="/"
 >
-  <section class="hero">
-    <div class="hero__backdrop">
-      <Grainient
-        colors={heroColors}
-        angle={126}
-        speed={0.68}
-        flow={0.96}
-        scale={1.08}
-        silk={0.5}
-        grainAmount={0.065}
-        grainSize={1.15}
-        stir={0.62}
-        contrast={1.06}
-        saturation={1.08}
-        variation={1.4}
-        toggle={true}
-        label="hero background"
-      />
-    </div>
+  <section class="hero" data-keys>
+    <canvas class="hero__room" data-floor aria-hidden="true"></canvas>
 
-    <div class="container hero__inner">
-      <div class="hero__copy">
-        <a class="hero__brand" href="/" aria-label="Mirror">
-          <img src="/icon.svg" width="38" height="38" alt="" />
-          <span>Mirror</span>
-        </a>
-        <h1 class="hero__title">Bible verses on screen, live.</h1>
+    <div class="hero__wall">
+      <div
+        class="screen hero__screen"
+        data-hero-screen
+        data-footline="Free for Windows, macOS and Linux"
+      >
+        <div
+          class="slide slide--title"
+          style={`--top: ${TITLE_LOOK.top}; --bottom: ${TITLE_LOOK.bottom}; --size: 22.5`}
+        >
+          <h1 class="slide__text">
+            <span>Bible verses </span><span>on screen, live.</span>
+          </h1>
+          <p class="slide__reference">Free for Windows, macOS and Linux</p>
+        </div>
+      </div>
+    </div>
+    <div class="hero__surface" data-surface></div>
+
+    <div class="container hero__floor" data-words>
+      <div class="hero__pitch">
         <p class="hero__lead">
-          Type a verse reference and put it straight on your church screens,
-          projector, or livestream.
+          Type a reference and the verse is on your church screens, projector or
+          livestream.
         </p>
-        <DownloadControl
-          release={release}
-          secondaryHref="/guides/"
-          secondaryLabel="Setup guides"
-          align="center"
-          primaryVariant="light"
-        />
+        <DownloadControl release={release} />
       </div>
 
-      <div
-        class="sim"
-        data-booth-sim
-        id="demo"
-        data-view="output"
-        data-screen-state="showing"
-        data-bg-theme="night"
-      >
-        <div class="sim__bar">
-          <p class="sim__status" aria-live="polite">
-            <span class="sim__tally" data-sim-state data-state="showing">Showing</span>
-            <span class="sim__detail" data-sim-detail>Psalms 46:10</span>
+      <form class="try" data-search autocomplete="off">
+        <label class="try__label" for="try-reference">Try it on the screen above</label>
+        <div class="try__box">
+          <input
+            id="try-reference"
+            type="text"
+            placeholder="jn 3 16"
+            spellcheck="false"
+            autocapitalize="off"
+            enterkeyhint="go"
+            aria-describedby="try-problem"
+            data-field
+          />
+          <button type="submit">Enter</button>
+        </div>
+        <p class="problem" id="try-problem" role="status" data-problem></p>
+        <div class="try__examples">
+          {
+            examples.map((query) => (
+              <button type="button" data-query={query}>
+                {query}
+              </button>
+            ))
+          }
+          <button type="button" data-command="previous" aria-label="Previous verse">↑</button>
+          <button type="button" data-command="next" aria-label="Next verse">↓</button>
+          <button type="button" data-command="black" aria-pressed="false">Black</button>
+        </div>
+      </form>
+    </div>
+    <p class="visually-hidden" role="status" data-status></p>
+  </section>
+
+  <section class="booth" id="shortcuts" aria-labelledby="booth-title" data-keys>
+    <div class="container">
+      <div class="booth__head">
+        <h2 id="booth-title">Your hands never leave the keyboard.</h2>
+        <p>
+          The preacher says it, you type it, and it’s up. This is Mirror’s own
+          window, with three whole Bibles in it. Use it here, or press the lit
+          keys.
+        </p>
+      </div>
+
+      <div class="window" data-window role="group" aria-label="Mirror’s window, to try">
+        <div class="window__find">
+          <div class="window__bar">
+            <form class="window__search" data-search autocomplete="off">
+              <input
+                type="text"
+                placeholder="Find a verse: jn 3 16, ps 23, 1 cor 13 4"
+                aria-label="Find a verse"
+                spellcheck="false"
+                autocapitalize="off"
+                data-field
+              />
+            </form>
+            <div class="segments" role="group" aria-label="Bible version">
+              {
+                ["KJV", "ASV", "WEB"].map((version, i) => (
+                  <button
+                    type="button"
+                    data-command={`version-${i + 1}`}
+                    aria-pressed={i === 0 ? "true" : "false"}
+                  >
+                    {version}
+                  </button>
+                ))
+              }
+            </div>
+          </div>
+          <div class="window__history" role="group" aria-label="History" data-history></div>
+          <div class="chapter">
+            <p class="chapter__title">
+              <strong data-chapter>Psalms 46</strong>
+              <span data-version-name>KJV</span>
+            </p>
+            <ol class="chapter__verses" data-verses></ol>
+          </div>
+          <p class="window__problem problem" data-problem></p>
+        </div>
+
+        <div class="window__live">
+          <p class="on-air">
+            <b class="on-air__tally" data-tally>LIVE</b>
+            <span data-detail>Psalms 46:10 KJV</span>
           </p>
-
-          <div class="sim__modes" role="tablist" aria-label="Preview view">
-            <button
-              type="button"
-              role="tab"
-              class="sim__mode is-active"
-              data-sim-mode="output"
-              aria-selected="true"
-            >
-              On screen
+          <div class="screen window__preview" data-screen aria-hidden="true"></div>
+          <div class="window__actions">
+            <button type="button" data-command="black" aria-pressed="false">
+              <span data-black-label>Black</span><kbd>Ctrl B</kbd>
             </button>
-            <button
-              type="button"
-              role="tab"
-              class="sim__mode"
-              data-sim-mode="window"
-              aria-selected="false"
-            >
-              In the app
+            <button type="button" data-command="clear">
+              <span>Clear</span><kbd>Ctrl L</kbd>
             </button>
           </div>
-        </div>
+          <div class="settings">
+            <label for="text-size">Text size</label>
+            <input id="text-size" type="range" min="50" max="100" step="5" value="100" data-size />
+            <output for="text-size" data-size-value>100%</output>
 
-        <div class="sim__stage">
-          <div class="sim__screen">
-            <div
-              class="sim__layer sim__layer--output live-slide"
-              data-live-slide
-              style="--slide-scale: 1"
-            >
-              <div class="live-slide__content" data-slide-content>
-                <p class="live-slide__verse" data-slide-verse>
-                  Be still, and know that I am God: I will be exalted among the
-                  heathen, I will be exalted in the earth.
-                </p>
-                <p class="live-slide__ref" data-slide-ref>Psalms 46:10</p>
-              </div>
-            </div>
-
-            <div class="sim__layer sim__layer--window app-mock" aria-hidden="true">
-              <div class="app-mock__left">
-                <div class="app-mock__chapter-head">
-                  <span class="app-mock__chapter" data-app-chapter>Psalms 46</span>
-                  <span class="app-mock__hint">Click a verse or press Up / Down</span>
-                </div>
-                <ul class="app-mock__verses" data-app-verses role="listbox" aria-label="Chapter verses">
-                  {
-                    initialChapterVerses.map((v) => (
-                      <li>
-                        <button
-                          type="button"
-                          class:list={["app-verse", v.active && "is-live"]}
-                          data-verse-num={v.num}
-                          aria-selected={v.active ? "true" : "false"}
-                        >
-                          <span class="app-verse__dot" aria-hidden="true"></span>
-                          <span class="app-verse__num num">{v.num}</span>
-                          <span class="app-verse__text">{v.text}</span>
-                        </button>
-                      </li>
-                    ))
-                  }
-                </ul>
-              </div>
-
-              <div class="app-mock__right">
-                <div class="app-preview">
-                  <div class="app-preview__head">
-                    <span class="app-preview__badge" data-app-badge data-state="showing">LIVE</span>
-                    <span class="app-preview__ref" data-app-preview-ref>Psalms 46:10</span>
-                  </div>
-                  <div
-                    class="app-preview__screen live-slide live-slide--mini"
-                    data-mini-slide
-                    style="--slide-scale: 1"
-                  >
-                    <div class="live-slide__content" data-mini-content>
-                      <p class="live-slide__verse" data-mini-verse>
-                        Be still, and know that I am God: I will be exalted among
-                        the heathen, I will be exalted in the earth.
-                      </p>
-                      <p class="live-slide__ref" data-mini-ref>Psalms 46:10</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="app-actions">
+            <span id="look-label">Background</span>
+            <div class="settings__looks" role="group" aria-labelledby="look-label">
+              {
+                LOOKS.map((look, i) => (
                   <button
                     type="button"
-                    class="app-action"
-                    data-app-black
-                    aria-pressed="false"
-                  >
-                    <span>Black</span>
-                    <kbd>Ctrl B</kbd>
-                  </button>
-                  <button
-                    type="button"
-                    class="app-action"
-                    data-app-clear
-                    aria-pressed="false"
-                  >
-                    <span>Clear</span>
-                    <kbd>Ctrl L</kbd>
-                  </button>
-                </div>
-
-                <div class="app-controls">
-                  <div class="app-control">
-                    <label class="app-control__label" for="sim-size-range">Text size</label>
-                    <input
-                      id="sim-size-range"
-                      class="app-range"
-                      type="range"
-                      min="80"
-                      max="120"
-                      step="5"
-                      value="100"
-                      data-size-slider
-                    />
-                    <span class="app-control__val num" data-size-value>100%</span>
-                  </div>
-
-                  <div class="app-control app-control--two">
-                    <span class="app-control__label">Background</span>
-                    <div class="app-swatches" role="group" aria-label="Screen background">
-                      {
-                        bgSwatches.map((sw, idx) => (
-                          <button
-                            type="button"
-                            class:list={["app-swatch", `app-swatch--${sw.id}`, idx === 0 && "is-active"]}
-                            data-bg-pick={sw.id}
-                            aria-label={sw.label}
-                            aria-pressed={idx === 0 ? "true" : "false"}
-                            title={sw.label}
-                          />
-                        ))
-                      }
-                    </div>
-                  </div>
-
-                  <div class="app-control app-control--two">
-                    <span class="app-control__label">Reference</span>
-                    <button
-                      type="button"
-                      class="app-switch"
-                      role="switch"
-                      aria-checked="true"
-                      data-ref-toggle
-                    >
-                      <span class="app-switch__track" aria-hidden="true">
-                        <span class="app-switch__thumb"></span>
-                      </span>
-                      <span class="app-switch__text" data-ref-label>Shown</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+                    data-look={i}
+                    aria-label={look.name}
+                    title={look.name}
+                    aria-pressed={i === 2 ? "true" : "false"}
+                    style={`--top: ${look.top}; --bottom: ${look.bottom}`}
+                  />
+                ))
+              }
             </div>
+
+            <span id="reference-label">Reference</span>
+            <button
+              type="button"
+              class="switch"
+              role="switch"
+              aria-checked="true"
+              aria-labelledby="reference-label"
+              data-reference
+            ></button>
           </div>
-
-          <span class="surface-line sim__surface" aria-hidden="true"></span>
         </div>
+      </div>
 
-        <div class="sim__dock">
-          <form class="sim__search" data-sim-form autocomplete="off">
-            <label class="visually-hidden" for="sim-ref-input">
-              Type a Bible reference to preview
-            </label>
-            <svg
-              class="sim__search-icon"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="9" cy="9" r="5.5" />
-              <path d="m13.5 13.5 3.5 3.5" />
-            </svg>
-            <input
-              id="sim-ref-input"
-              class="sim__input"
-              type="text"
-              value="ps 46 10"
-              placeholder="Try ps 46 10, jn 3 16, jn 1 5, ps 23 1, black, or clear"
-              spellcheck="false"
-              data-sim-input
-            />
-            <button type="submit" class="sim__submit">
-              <kbd>Enter</kbd>
-              <span>Show</span>
-            </button>
-          </form>
-
-          <p class="sim__hint" data-sim-hint aria-live="polite"></p>
-
-          <div class="sim__keys" role="group" aria-label="Try live cues">
-            {
-              cues.map((cue, index) => (
+      <div class="keyboard" role="group" aria-label="Mirror’s shortcuts">
+        {
+          keyboard.map((row) =>
+            row.map((key) =>
+              key.command ? (
                 <button
                   type="button"
-                  class:list={["cue-btn", index === 0 && "is-active"]}
-                  data-sim-trigger={cue.id}
-                  aria-pressed={index === 0 ? "true" : "false"}
+                  class="key key--lit"
+                  style={`--wide: ${key.wide ?? 4}`}
+                  data-command={key.command}
                 >
-                  <kbd class="cue-btn__key">{cue.key}</kbd>
-                  <span class="cue-btn__label">{cue.label}</span>
+                  <kbd>
+                    {withCtrl.has(key.command) && <span class="key__ctrl">Ctrl </span>}
+                    {key.cap}
+                  </kbd>
+                  <span>{key.does}</span>
                 </button>
-              ))
-            }
-          </div>
-        </div>
+              ) : (
+                <span
+                  class:list={["key", key.held && "key--held"]}
+                  style={`--wide: ${key.wide ?? 4}`}
+                  aria-hidden="true"
+                >
+                  {key.cap}
+                </span>
+              ),
+            ),
+          )
+        }
+      </div>
+      <p class="booth__note">
+        Hold <kbd>Ctrl</kbd> with the letters, numbers and signs.{" "}
+        <kbd>Enter</kbd> and the arrows work on their own.
+      </p>
+    </div>
+  </section>
+
+  <section class="power" aria-labelledby="power-title">
+    <div class="container power__grid">
+      <div class="power__words">
+        <h2 id="power-title">If the computer dies, the verse doesn’t.</h2>
+        <p>
+          Mirror saves what’s live every time it changes. Open it again after a
+          crash or a power cut and it comes back showing the same thing.
+        </p>
+        <button type="button" class="btn" data-power>Cut the power</button>
+        <p class="power__note" role="status" data-power-note></p>
+      </div>
+      <div class="power__room" data-power-room aria-hidden="true">
+        <div class="screen" data-screen></div>
       </div>
     </div>
   </section>
 
-  <section class="routes" id="compatibility" aria-labelledby="routes-title">
-    <div class="container routes__grid">
-      <div class="routes__head">
-        <h2 id="routes-title">Works with the tools you already use.</h2>
-        <p>
-          Connect Mirror to your church livestream or presentation computer over
-          your local network, or plug straight into a projector.
-        </p>
-      </div>
-
-      <ol class="route-list">
+  <section class="places" id="compatibility" aria-labelledby="places-title">
+    <div class="container">
+      <h2 id="places-title">Works with what your church already runs.</h2>
+      <ul class="places__list">
         {
-          receivers.map((item) => (
-            <li class="route">
-              <a class="route__row" href={item.href}>
-                <div class="route__text">
-                  <h3 class="route__name">{item.name}</h3>
-                  <p class="route__note">{item.note}</p>
-                </div>
-                <span class="route__cta">
-                  <span>{item.linkLabel}</span>
+          places.map((place) => (
+            <li>
+              <a class="place" href={place.href}>
+                <h3>{place.name}</h3>
+                <p>{place.note}</p>
+                <span class="place__go">
+                  Setup guide
                   <svg
-                    class="route__arrow"
                     viewBox="0 0 20 20"
+                    width="20"
+                    height="20"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.75"
@@ -414,499 +343,55 @@ const shortcuts = [
             </li>
           ))
         }
-      </ol>
+      </ul>
     </div>
   </section>
 
-  <section class="keys" id="shortcuts" aria-labelledby="keys-title">
-    <div class="container">
-      <div class="keys__head">
-        <h2 id="keys-title">Five shortcuts run the whole service.</h2>
+  <section class="get" id="download" aria-labelledby="get-title">
+    <div class="container get__grid">
+      <div class="get__words">
+        <h2 id="get-title">Ready before Sunday.</h2>
         <p>
-          Keep your hands on the keyboard while the preacher speaks. No clicking
-          around mid-sermon.
+          Mirror is free and open source. There’s no account to make, and it
+          doesn’t need the internet during the service.
         </p>
       </div>
-
-      <dl class="key-set">
+      <ul class="get__list">
         {
-          shortcuts.map((row) => (
-            <div class="key-tile">
-              <dt>
-                <kbd class="kbd">{row.key}</kbd>
-              </dt>
-              <dd>{row.does}</dd>
-            </div>
-          ))
+          installers.map(({ id, name }) => {
+            const { url, note, sizeLabel } = release.downloads[id];
+            return (
+              <li>
+                <a href={url}>
+                  <strong>{name}</strong>
+                  <span>{sizeLabel ? `${note}, ${sizeLabel}` : note}</span>
+                  <svg
+                    viewBox="0 0 20 20"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 3.5v9.5m0 0-3.5-3.5M10 13l3.5-3.5M4 16.5h12" />
+                  </svg>
+                </a>
+              </li>
+            );
+          })
         }
-      </dl>
+        <li class="get__all">
+          <a href={ALL_RELEASES_PAGE} target="_blank" rel="noopener noreferrer">All releases</a>
+        </li>
+      </ul>
     </div>
-  </section>
-
-  <section class="close" id="download" aria-labelledby="close-title">
-    <div class="container">
-      <div class="close-card">
-        <div class="close-card__bg">
-          <Grainient
-            colors={closeColors}
-            angle={296}
-            speed={0.48}
-            flow={0.86}
-            scale={1.12}
-            silk={0.44}
-            grainAmount={0.065}
-            grainSize={1.15}
-            stir={0.5}
-            contrast={1.04}
-            saturation={1.06}
-            variation={3.2}
-          />
-        </div>
-
-        <div class="close-card__grid">
-          <div class="close-card__mark" aria-hidden="true">
-            <img src="/icon.svg" width="144" height="144" alt="" />
-            <span class="surface-line close-card__line"></span>
-          </div>
-
-          <div class="close-card__copy">
-            <h2 id="close-title">Free, open source, and offline.</h2>
-            <p>
-              No accounts, no subscriptions, and no internet needed on Sunday
-              morning. Just open it and go.
-            </p>
-            <DownloadControl
-              release={release}
-              secondaryHref={REPO_URL}
-              secondaryLabel="Source on GitHub"
-              showPlatforms={false}
-              primaryVariant="light"
-            />
-          </div>
-        </div>
-      </div>
-    </div>
+    <p class="wordmark" aria-hidden="true">Mirror</p>
   </section>
 </BaseLayout>
 
 <script>
-  interface Verse {
-    num: number;
-    text: string;
-  }
-
-  interface Chapter {
-    id: string;
-    title: string;
-    short: string;
-    verses: Verse[];
-  }
-
-  const CHAPTERS: Chapter[] = [
-    {
-      id: "ps-46",
-      title: "Psalms 46",
-      short: "ps 46",
-      verses: [
-        {
-          num: 8,
-          text: "Come, behold the works of the LORD, what desolations he hath made in the earth.",
-        },
-        {
-          num: 9,
-          text: "He maketh wars to cease unto the end of the earth; he breaketh the bow, and cutteth the spear in sunder; he burneth the chariot in the fire.",
-        },
-        {
-          num: 10,
-          text: "Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.",
-        },
-        {
-          num: 11,
-          text: "The LORD of hosts is with us; the God of Jacob is our refuge. Selah.",
-        },
-      ],
-    },
-    {
-      id: "jn-3",
-      title: "John 3",
-      short: "jn 3",
-      verses: [
-        {
-          num: 14,
-          text: "And as Moses lifted up the serpent in the wilderness, even so must the Son of man be lifted up:",
-        },
-        {
-          num: 15,
-          text: "That whosoever believeth in him should not perish, but have eternal life.",
-        },
-        {
-          num: 16,
-          text: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.",
-        },
-        {
-          num: 17,
-          text: "For God sent not his Son into the world to condemn the world; but that the world through him might be saved.",
-        },
-        {
-          num: 18,
-          text: "He that believeth on him is not condemned: but he that believeth not is condemned already.",
-        },
-      ],
-    },
-    {
-      id: "jn-1",
-      title: "John 1",
-      short: "jn 1",
-      verses: [
-        {
-          num: 1,
-          text: "In the beginning was the Word, and the Word was with God, and the Word was God.",
-        },
-        {
-          num: 3,
-          text: "All things were made by him; and without him was not any thing made that was made.",
-        },
-        {
-          num: 4,
-          text: "In him was life; and the life was the light of men.",
-        },
-        {
-          num: 5,
-          text: "And the light shineth in darkness; and the darkness comprehended it not.",
-        },
-      ],
-    },
-    {
-      id: "ps-23",
-      title: "Psalms 23",
-      short: "ps 23",
-      verses: [
-        { num: 1, text: "The LORD is my shepherd; I shall not want." },
-        {
-          num: 2,
-          text: "He maketh me to lie down in green pastures: he leadeth me beside the still waters.",
-        },
-        {
-          num: 3,
-          text: "He restoreth my soul: he leadeth me in the paths of righteousness for his name's sake.",
-        },
-        {
-          num: 4,
-          text: "Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me.",
-        },
-      ],
-    },
-  ];
-
-  const sim = document.querySelector<HTMLElement>("[data-booth-sim]");
-  if (sim) {
-    const triggers = Array.from(
-      sim.querySelectorAll<HTMLButtonElement>("[data-sim-trigger]"),
-    );
-    const modes = Array.from(
-      sim.querySelectorAll<HTMLButtonElement>("[data-sim-mode]"),
-    );
-    const bgPicks = Array.from(
-      sim.querySelectorAll<HTMLButtonElement>("[data-bg-pick]"),
-    );
-    const stateEl = sim.querySelector<HTMLElement>("[data-sim-state]");
-    const detailEl = sim.querySelector<HTMLElement>("[data-sim-detail]");
-    const form = sim.querySelector<HTMLFormElement>("[data-sim-form]");
-    const input = sim.querySelector<HTMLInputElement>("[data-sim-input]");
-    const hint = sim.querySelector<HTMLElement>("[data-sim-hint]");
-    const outputLayer = sim.querySelector<HTMLElement>(".sim__layer--output");
-    const windowLayer = sim.querySelector<HTMLElement>(".sim__layer--window");
-
-    const slideVerse = sim.querySelector<HTMLElement>("[data-slide-verse]");
-    const slideRef = sim.querySelector<HTMLElement>("[data-slide-ref]");
-    const slideContent = sim.querySelector<HTMLElement>("[data-slide-content]");
-    const liveSlide = sim.querySelector<HTMLElement>("[data-live-slide]");
-
-    const miniVerse = sim.querySelector<HTMLElement>("[data-mini-verse]");
-    const miniRef = sim.querySelector<HTMLElement>("[data-mini-ref]");
-    const miniContent = sim.querySelector<HTMLElement>("[data-mini-content]");
-    const miniSlide = sim.querySelector<HTMLElement>("[data-mini-slide]");
-
-    const appChapter = sim.querySelector<HTMLElement>("[data-app-chapter]");
-    const appVerses = sim.querySelector<HTMLElement>("[data-app-verses]");
-    const appBadge = sim.querySelector<HTMLElement>("[data-app-badge]");
-    const appPreviewRef = sim.querySelector<HTMLElement>("[data-app-preview-ref]");
-    const appBlack = sim.querySelector<HTMLButtonElement>("[data-app-black]");
-    const appClear = sim.querySelector<HTMLButtonElement>("[data-app-clear]");
-    const sizeSlider = sim.querySelector<HTMLInputElement>("[data-size-slider]");
-    const sizeValue = sim.querySelector<HTMLElement>("[data-size-value]");
-    const refToggle = sim.querySelector<HTMLButtonElement>("[data-ref-toggle]");
-    const refLabel = sim.querySelector<HTMLElement>("[data-ref-label]");
-
-    let chapterIdx = 0;
-    let verseIdx = 2; // Psalms 46:10
-    let screenState: "showing" | "black" | "clear" = "showing";
-    let showRef = true;
-    let fadeTimer = 0;
-
-    const currentChapter = () => CHAPTERS[chapterIdx];
-    const currentVerse = () => currentChapter().verses[verseIdx];
-    const currentRefLabel = () => `${currentChapter().title}:${currentVerse().num}`;
-
-    const renderChapterList = () => {
-      if (!appVerses) return;
-      const ch = currentChapter();
-      if (appChapter) appChapter.textContent = ch.title;
-      appVerses.innerHTML = "";
-      ch.verses.forEach((v, idx) => {
-        const li = document.createElement("li");
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "app-verse" + (idx === verseIdx ? " is-live" : "");
-        btn.setAttribute("aria-selected", idx === verseIdx ? "true" : "false");
-        btn.innerHTML = `<span class="app-verse__dot" aria-hidden="true"></span><span class="app-verse__num num">${v.num}</span><span class="app-verse__text"></span>`;
-        const textSpan = btn.querySelector(".app-verse__text");
-        if (textSpan) textSpan.textContent = v.text;
-        btn.addEventListener("click", () => {
-          verseIdx = idx;
-          if (screenState === "clear") screenState = "showing";
-          syncAll(true);
-        });
-        li.appendChild(btn);
-        appVerses.appendChild(li);
-      });
-    };
-
-    const pulseCrossfade = () => {
-      window.clearTimeout(fadeTimer);
-      slideContent?.classList.add("is-fading");
-      miniContent?.classList.add("is-fading");
-      fadeTimer = window.setTimeout(() => {
-        slideContent?.classList.remove("is-fading");
-        miniContent?.classList.remove("is-fading");
-      }, 90);
-    };
-
-    const syncAll = (syncInput = true, animate = true) => {
-      const ch = currentChapter();
-      const v = currentVerse();
-      const refStr = currentRefLabel();
-      sim.dataset.screenState = screenState;
-
-      if (hint) hint.textContent = "";
-      if (animate) pulseCrossfade();
-
-      if (slideVerse) slideVerse.textContent = v.text;
-      if (slideRef) {
-        slideRef.textContent = refStr;
-        slideRef.hidden = !showRef;
-      }
-      if (miniVerse) miniVerse.textContent = v.text;
-      if (miniRef) {
-        miniRef.textContent = refStr;
-        miniRef.hidden = !showRef;
-      }
-
-      const labelMap = {
-        showing: { word: "Showing", badge: "LIVE", detail: refStr },
-        black: { word: "Black", badge: "BLACK", detail: `Black · ${refStr} ready` },
-        clear: { word: "Clear", badge: "CLEAR", detail: "Background only" },
-      };
-      const info = labelMap[screenState];
-      if (stateEl) {
-        stateEl.textContent = info.word;
-        stateEl.dataset.state = screenState;
-      }
-      if (detailEl) detailEl.textContent = info.detail;
-      if (appBadge) {
-        appBadge.textContent = info.badge;
-        appBadge.dataset.state = screenState;
-      }
-      if (appPreviewRef) appPreviewRef.textContent = info.detail;
-      appBlack?.setAttribute("aria-pressed", screenState === "black" ? "true" : "false");
-      appBlack?.classList.toggle("is-active", screenState === "black");
-      appClear?.setAttribute("aria-pressed", screenState === "clear" ? "true" : "false");
-      appClear?.classList.toggle("is-active", screenState === "clear");
-
-      if (syncInput && input && screenState === "showing") {
-        input.value = `${ch.short} ${v.num}`;
-      }
-
-      const activeCueId =
-        screenState === "black"
-          ? "black"
-          : screenState === "clear"
-            ? "clear"
-            : ch.id === "ps-46" && v.num === 10
-              ? "ps-46-10"
-              : ch.id === "jn-3" && v.num === 16
-                ? "jn-3-16"
-                : ch.id === "jn-1" && v.num === 5
-                  ? "jn-1-5"
-                  : "";
-
-      triggers.forEach((btn) => {
-        const active = btn.dataset.simTrigger === activeCueId;
-        btn.setAttribute("aria-pressed", active ? "true" : "false");
-        btn.classList.toggle("is-active", active);
-      });
-
-      renderChapterList();
-    };
-
-    const setMode = (mode: "output" | "window") => {
-      sim.dataset.view = mode;
-      modes.forEach((btn) => {
-        const active = btn.dataset.simMode === mode;
-        btn.setAttribute("aria-selected", active ? "true" : "false");
-        btn.classList.toggle("is-active", active);
-      });
-      outputLayer?.setAttribute("aria-hidden", mode === "window" ? "true" : "false");
-      windowLayer?.setAttribute("aria-hidden", mode === "output" ? "true" : "false");
-    };
-
-    const stepVerse = (delta: number) => {
-      const ch = currentChapter();
-      const next = verseIdx + delta;
-      if (next >= 0 && next < ch.verses.length) {
-        verseIdx = next;
-      } else {
-        chapterIdx = (chapterIdx + (delta > 0 ? 1 : -1) + CHAPTERS.length) % CHAPTERS.length;
-        verseIdx = delta > 0 ? 0 : CHAPTERS[chapterIdx].verses.length - 1;
-      }
-      if (screenState === "clear") screenState = "showing";
-      syncAll(true);
-    };
-
-    const jumpTo = (chId: string, vNum: number) => {
-      const ci = CHAPTERS.findIndex((c) => c.id === chId);
-      if (ci < 0) return false;
-      const vi = CHAPTERS[ci].verses.findIndex((v) => v.num === vNum);
-      if (vi < 0) return false;
-      chapterIdx = ci;
-      verseIdx = vi;
-      screenState = "showing";
-      syncAll(true);
-      return true;
-    };
-
-    const parseQuery = (raw: string): boolean => {
-      const q = raw.trim().toLowerCase().replace(/[:.,]+/g, " ").replace(/\s+/g, " ");
-      if (!q) return false;
-      if (/^(black|ctrl\s*b|b)$/.test(q)) {
-        screenState = screenState === "black" ? "showing" : "black";
-        syncAll(false);
-        return true;
-      }
-      if (/^(clear|ctrl\s*l|l)$/.test(q)) {
-        screenState = screenState === "clear" ? "showing" : "clear";
-        syncAll(false);
-        return true;
-      }
-      const m = q.match(/^(ps|psa|psalm|psalms|jn|jhn|john)\s*(\d+)(?:\s*(\d+))?$/);
-      if (!m) return false;
-      const book = m[1].startsWith("ps") ? "ps" : "jn";
-      const chNum = Number(m[2]);
-      const vNum = m[3] ? Number(m[3]) : null;
-      const chId = `${book}-${chNum}`;
-      const ci = CHAPTERS.findIndex((c) => c.id === chId);
-      if (ci < 0) return false;
-      const targetV =
-        vNum !== null
-          ? CHAPTERS[ci].verses.find((v) => v.num === vNum)?.num
-          : chId === "ps-46"
-            ? 10
-            : chId === "jn-3"
-              ? 16
-              : CHAPTERS[ci].verses[0].num;
-      if (targetV === undefined) return false;
-      return jumpTo(chId, targetV);
-    };
-
-    triggers.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.dataset.simTrigger;
-        if (id === "ps-46-10") jumpTo("ps-46", 10);
-        else if (id === "jn-3-16") jumpTo("jn-3", 16);
-        else if (id === "jn-1-5") jumpTo("jn-1", 5);
-        else if (id === "next") stepVerse(1);
-        else if (id === "black") {
-          screenState = screenState === "black" ? "showing" : "black";
-          syncAll(false);
-        } else if (id === "clear") {
-          screenState = screenState === "clear" ? "showing" : "clear";
-          syncAll(false);
-        }
-      });
-    });
-
-    appBlack?.addEventListener("click", () => {
-      screenState = screenState === "black" ? "showing" : "black";
-      syncAll(false);
-    });
-
-    appClear?.addEventListener("click", () => {
-      screenState = screenState === "clear" ? "showing" : "clear";
-      syncAll(false);
-    });
-
-    bgPicks.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const theme = btn.dataset.bgPick;
-        if (!theme) return;
-        sim.dataset.bgTheme = theme;
-        bgPicks.forEach((b) => {
-          const active = b.dataset.bgPick === theme;
-          b.setAttribute("aria-pressed", active ? "true" : "false");
-          b.classList.toggle("is-active", active);
-        });
-      });
-    });
-
-    sizeSlider?.addEventListener("input", () => {
-      const pct = Number(sizeSlider.value) || 100;
-      const scale = String(pct / 100);
-      liveSlide?.style.setProperty("--slide-scale", scale);
-      miniSlide?.style.setProperty("--slide-scale", scale);
-      if (sizeValue) sizeValue.textContent = `${pct}%`;
-    });
-
-    refToggle?.addEventListener("click", () => {
-      showRef = !showRef;
-      refToggle.setAttribute("aria-checked", showRef ? "true" : "false");
-      if (refLabel) refLabel.textContent = showRef ? "Shown" : "Hidden";
-      if (slideRef) slideRef.hidden = !showRef;
-      if (miniRef) miniRef.hidden = !showRef;
-    });
-
-    modes.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const m = btn.dataset.simMode;
-        if (m === "output" || m === "window") setMode(m);
-      });
-    });
-
-    form?.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      if (!parseQuery(input?.value || "") && hint) {
-        hint.textContent =
-          "Try ps 46 10, jn 3 16, jn 1 5, ps 23 1, black, or clear here. Download Mirror for the full Bible.";
-      }
-    });
-
-    sim.addEventListener("keydown", (ev) => {
-      if (ev.key === "ArrowDown") {
-        ev.preventDefault();
-        stepVerse(1);
-      } else if (ev.key === "ArrowUp") {
-        ev.preventDefault();
-        stepVerse(-1);
-      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "b") {
-        ev.preventDefault();
-        screenState = screenState === "black" ? "showing" : "black";
-        syncAll(false);
-      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "l") {
-        ev.preventDefault();
-        screenState = screenState === "clear" ? "showing" : "clear";
-        syncAll(false);
-      }
-    });
-
-    renderChapterList();
-  }
+  import "../scripts/booth";
 </script>

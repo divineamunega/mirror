@@ -7,11 +7,13 @@ on:
     paths:
       - "site/**"
       - "docs/user/**"
+      - "bibles/**"
       - ".github/workflows/site.yml"
   pull_request:
     paths:
       - "site/**"
       - "docs/user/**"
+      - "bibles/**"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 

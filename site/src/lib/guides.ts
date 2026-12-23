@@ -5,6 +5,7 @@ export interface GuideMeta {
   title: string;
   navTitle: string;
   summary: string;
+  /** How long it takes, "Start here", or nothing for a how-to. */
   duration: string;
 }
 
@@ -49,6 +50,16 @@ export const GUIDES: GuideMeta[] = [
       "Configure Mirror as a video input in ProPresenter 7 and send it to your audience screens.",
     duration: "5 minutes",
   },
+  {
+    slug: "history",
+    entryId: "history",
+    href: "/guides/history/",
+    title: "Going back to a verse",
+    navTitle: "Going back to a verse",
+    summary:
+      "Recall any of the last nine verses you looked up with one shortcut, and clear them before a new service.",
+    duration: "",
+  },
 ];
 
 export function getGuideMeta(slug: string): GuideMeta {
@@ -64,6 +75,7 @@ const GUIDE_LINKS: Record<string, string> = {
   "obs-setup.md": "/guides/obs/",
   "vmix-setup.md": "/guides/vmix/",
   "propresenter-setup.md": "/guides/propresenter/",
+  "history.md": "/guides/history/",
 };
 
 const NDI_ROUTING_SVG = `<figure class="guide-diagram">
@@ -110,7 +122,7 @@ export function enhanceGuideHtml(rawHtml: string): string {
       NDI_ROUTING_SVG,
     )
     .replace(
-      /href="((?:README|obs-setup|vmix-setup|propresenter-setup)\.md)(#[^"]*)?"/g,
+      /href="((?:README|obs-setup|vmix-setup|propresenter-setup|history)\.md)(#[^"]*)?"/g,
       (_m, file: string, hash: string | undefined) => {
         const base = GUIDE_LINKS[file] ?? file;
         return `href="${base}${hash ?? ""}"`;

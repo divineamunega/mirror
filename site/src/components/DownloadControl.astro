@@ -1,150 +1,74 @@
 ---
-import { ALL_RELEASES_PAGE, type PlatformId, type ReleaseInfo } from "../lib/release";
+import type { PlatformId, ReleaseInfo } from "../lib/release";
 
 interface Props {
   release: ReleaseInfo;
-  secondaryHref?: string;
-  secondaryLabel?: string;
-  showPlatforms?: boolean;
-  align?: "center" | "start";
-  primaryVariant?: "light" | "primary";
 }
 
-const {
-  release,
-  secondaryHref = "/guides/",
-  secondaryLabel = "Setup guides",
-  showPlatforms = true,
-  align = "start",
-  primaryVariant = "light",
-} = Astro.props;
-
-const defaultDownload = release.downloads.windows;
-const platformOrder: PlatformId[] = [
-  "windows",
-  "macos",
-  "linux-deb",
-  "linux-appimage",
-];
-
-const clientData = JSON.stringify(
+const { release } = Astro.props;
+const ids = Object.keys(release.downloads) as PlatformId[];
+const note = (id: PlatformId) => {
+  const { note, sizeLabel } = release.downloads[id];
+  return sizeLabel ? `${note}, ${sizeLabel}` : note;
+};
+const choices = JSON.stringify(
   Object.fromEntries(
-    platformOrder.map((id) => {
-      const d = release.downloads[id];
-      return [
-        id,
-        {
-          label: d.label,
-          url: d.url,
-          note: d.sizeLabel ? `${d.note} · ${d.sizeLabel}` : d.note,
-        },
-      ];
+    ids.map((id) => {
+      const { label, url } = release.downloads[id];
+      return [id, { label, url, note: note(id) }];
     }),
   ),
 );
+const first = release.downloads.windows;
 ---
 
-<div
-  class:list={[
-    "download-control",
-    align === "center" && "download-control--center",
-  ]}
-  data-downloads={clientData}
->
-  <div class="download-control__actions">
-    <a
-      class={primaryVariant === "light" ? "btn btn--light" : "btn btn--primary"}
-      href={defaultDownload.url}
-      data-primary-download
+<div class="download" data-downloads={choices}>
+  <a class="btn" href={first.url} data-primary-download>
+    <svg
+      viewBox="0 0 20 20"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
     >
-      <svg
-        class="btn__icon"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M10 3.5v9.5m0 0-3.5-3.5M10 13l3.5-3.5M4 16.5h12" />
-      </svg>
-      <span data-primary-label>{defaultDownload.label}</span>
-    </a>
-    <a class="btn btn--secondary" href={secondaryHref}>
-      {secondaryLabel}
-    </a>
-  </div>
-
-  {
-    showPlatforms && (
-      <div class="download-meta">
-        <p class="download-meta__line" data-download-note>
-          {defaultDownload.sizeLabel
-            ? `${defaultDownload.note} · ${defaultDownload.sizeLabel}`
-            : defaultDownload.note}
-        </p>
-        <ul class="platform-links" aria-label="Installers for all platforms">
-          {platformOrder.map((id) => {
-            const item = release.downloads[id];
-            return (
-              <li>
-                <a href={item.url} data-platform-link={id}>
-                  {item.shortLabel}
-                </a>
-              </li>
-            );
-          })}
-          <li>
-            <a href={ALL_RELEASES_PAGE} target="_blank" rel="noopener noreferrer">
-              All releases
-            </a>
-          </li>
-        </ul>
-      </div>
-    )
-  }
+      <path d="M10 3.5v9.5m0 0-3.5-3.5M10 13l3.5-3.5M4 16.5h12"></path>
+    </svg>
+    <span data-primary-label>{first.label}</span>
+  </a>
+  <p class="download__note">
+    <span data-download-note>{note("windows")}</span>
+    <a href="#download">Other computers</a>
+  </p>
 </div>
 
 <script>
-  const ua = (navigator.userAgent || "").toLowerCase();
+  // Offers the installer for the computer the page is open on.
+  const agent = navigator.userAgent.toLowerCase();
   const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
-  const plat = (nav.userAgentData?.platform || navigator.platform || "").toLowerCase();
+  const platform = (nav.userAgentData?.platform || navigator.platform || "").toLowerCase();
 
   let detected = "windows";
-  if (plat.includes("mac") || ua.includes("mac os")) {
+  if (platform.includes("mac") || agent.includes("mac os")) {
     detected = "macos";
-  } else if (plat.includes("linux") || ua.includes("linux")) {
-    detected =
-      ua.includes("ubuntu") || ua.includes("debian")
-        ? "linux-deb"
-        : "linux-appimage";
+  } else if (platform.includes("linux") || agent.includes("linux")) {
+    detected = /ubuntu|debian/.test(agent) ? "linux-deb" : "linux-appimage";
   }
 
-  document
-    .querySelectorAll<HTMLElement>(".download-control[data-downloads]")
-    .forEach((root) => {
-      try {
-        const map = JSON.parse(root.dataset.downloads || "{}") as Record<
-          string,
-          { label: string; url: string; note?: string }
-        >;
-        const entry = map[detected];
-        if (!entry) return;
-        const btn = root.querySelector<HTMLAnchorElement>("[data-primary-download]");
-        const label = root.querySelector<HTMLElement>("[data-primary-label]");
-        if (btn) {
-          btn.setAttribute("href", entry.url);
-        }
-        if (label) {
-          label.textContent = entry.label;
-        }
-        const note = root.querySelector<HTMLElement>("[data-download-note]");
-        if (note && entry.note) {
-          note.textContent = entry.note;
-        }
-      } catch {
-        // Keep the server-rendered Windows default.
-      }
-    });
+  for (const root of document.querySelectorAll<HTMLElement>("[data-downloads]")) {
+    const choices = JSON.parse(root.dataset.downloads ?? "{}") as Record<
+      string,
+      { label: string; url: string; note: string }
+    >;
+    const choice = choices[detected];
+    if (!choice) continue;
+    root.querySelector("[data-primary-download]")?.setAttribute("href", choice.url);
+    const label = root.querySelector("[data-primary-label]");
+    if (label) label.textContent = choice.label;
+    const note = root.querySelector("[data-download-note]");
+    if (note) note.textContent = choice.note;
+  }
 </script>

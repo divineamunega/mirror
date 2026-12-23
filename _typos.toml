@@ -25,4 +25,6 @@ extend-ignore-re = [
   # The NDI SDK's function names, and plurals like PNGs that split oddly.
   "NDIlib\\w*",
   "PNGs",
+  # A WebGL function.
+  "textureLod",
 ]
