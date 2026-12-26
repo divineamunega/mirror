@@ -38,15 +38,18 @@ const MARGIN = { side: 0.05, top: 0.05, bottom: 0.13 };
 const LINE_HEIGHT = { verse: 1.3, title: 0.98 };
 const MAX_FONT = 0.166;
 
-const VERSE_FONT = '"Open Sans", sans-serif';
-const TITLE_FONT = '"Bricolage Grotesque", sans-serif';
+// The build gives each font family its own name, so ask the page for it.
+const fontFamily = (variable: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
+export const verseFont = () => fontFamily("--font-screen");
+export const titleFont = () => fontFamily("--font-display");
 
 let ruler: CanvasRenderingContext2D | null = null;
 
 function wrap(text: string, px: number, width: number): string[] | null {
   ruler ??= document.createElement("canvas").getContext("2d");
   if (!ruler) return [text];
-  ruler.font = `600 ${px}px ${VERSE_FONT}`;
+  ruler.font = `600 ${px}px ${verseFont()}`;
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {
@@ -117,7 +120,7 @@ export function paintSlide(ctx: CanvasRenderingContext2D, slide: Slide, alpha: n
   ctx.textBaseline = "middle";
   const px = slide.size * height;
   const title = slide.font === "title";
-  ctx.font = title ? `700 ${px}px ${TITLE_FONT}` : `600 ${px}px ${VERSE_FONT}`;
+  ctx.font = title ? `700 ${px}px ${titleFont()}` : `600 ${px}px ${verseFont()}`;
   ctx.letterSpacing = title ? `${-0.03 * px}px` : "0px";
   const step = px * LINE_HEIGHT[slide.font];
   const middle = height * (MARGIN.top + (1 - MARGIN.top - MARGIN.bottom) / 2);
@@ -126,7 +129,7 @@ export function paintSlide(ctx: CanvasRenderingContext2D, slide: Slide, alpha: n
 
   if (slide.reference) {
     ctx.letterSpacing = "0px";
-    ctx.font = `600 ${0.042 * height}px ${VERSE_FONT}`;
+    ctx.font = `600 ${0.042 * height}px ${verseFont()}`;
     ctx.textBaseline = "alphabetic";
     ctx.globalAlpha = alpha * 0.86;
     ctx.fillText(slide.reference, width / 2, height * 0.955);

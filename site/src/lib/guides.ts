@@ -1,7 +1,9 @@
+import { sitePath } from "./paths";
+
 export interface GuideMeta {
   slug: string;
   entryId: string;
-  href: string;
+  href: `/${string}`;
   title: string;
   navTitle: string;
   summary: string;
@@ -70,7 +72,7 @@ export function getGuideMeta(slug: string): GuideMeta {
   return meta;
 }
 
-const GUIDE_LINKS: Record<string, string> = {
+const GUIDE_LINKS: Record<string, `/${string}`> = {
   "README.md": "/guides/",
   "obs-setup.md": "/guides/obs/",
   "vmix-setup.md": "/guides/vmix/",
@@ -124,7 +126,8 @@ export function enhanceGuideHtml(rawHtml: string): string {
     .replace(
       /href="((?:README|obs-setup|vmix-setup|propresenter-setup|history)\.md)(#[^"]*)?"/g,
       (_m, file: string, hash: string | undefined) => {
-        const base = GUIDE_LINKS[file] ?? file;
+        const route = GUIDE_LINKS[file];
+        const base = route ? sitePath(route) : file;
         return `href="${base}${hash ?? ""}"`;
       },
     )

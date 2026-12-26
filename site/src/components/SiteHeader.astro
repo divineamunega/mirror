@@ -1,4 +1,5 @@
 ---
+import { sitePath } from "../lib/paths";
 import { REPO_URL } from "../lib/release";
 
 interface Props {
@@ -12,10 +13,10 @@ const onGuides = currentPath.startsWith("/guides");
 
 <header class:list={["site-header", onHome && "site-header--over"]}>
   <div class="container site-header__inner">
-    <a class="brand-link" href="/" aria-label="Mirror home">
+    <a class="brand-link" href={sitePath("/")} aria-label="Mirror home">
       <img
         class="brand-link__mark"
-        src="/icon.svg"
+        src={sitePath("/icon.svg")}
         width="30"
         height="30"
         alt=""
@@ -26,7 +27,7 @@ const onGuides = currentPath.startsWith("/guides");
     <nav class="site-nav" aria-label="Primary">
       <a
         class="site-nav__link"
-        href="/guides/"
+        href={sitePath("/guides/")}
         aria-current={onGuides ? "page" : undefined}
       >
         Guides
@@ -39,7 +40,7 @@ const onGuides = currentPath.startsWith("/guides");
       >
         GitHub
       </a>
-      <a class="site-nav__action" href="/#download">Download</a>
+      <a class="site-nav__action" href={sitePath("/#download")}>Download</a>
     </nav>
   </div>
 </header>

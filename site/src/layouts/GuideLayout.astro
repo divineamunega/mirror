@@ -2,6 +2,7 @@
 import type { MarkdownHeading } from "astro";
 import BaseLayout from "./BaseLayout.astro";
 import { GUIDES, type GuideMeta } from "../lib/guides";
+import { sitePath } from "../lib/paths";
 
 interface Props {
   guide: GuideMeta;
@@ -38,7 +39,7 @@ const tocHeadings = headings.filter((h) => h.depth === 2);
             <li>
               <a
                 class="guides-sidebar__link"
-                href={item.href}
+                href={sitePath(item.href)}
                 aria-current={item.slug === guide.slug ? "page" : undefined}
               >
                 <span>{item.navTitle}</span>
@@ -59,7 +60,7 @@ const tocHeadings = headings.filter((h) => h.depth === 2);
               <li>
                 <a
                   class="guides-sidebar__link"
-                  href={item.href}
+                  href={sitePath(item.href)}
                   aria-current={item.slug === guide.slug ? "page" : undefined}
                 >
                   <span>{item.navTitle}</span>
@@ -86,7 +87,7 @@ const tocHeadings = headings.filter((h) => h.depth === 2);
         <nav class="guide-pager" aria-label="Other guides">
           {
             prevGuide ? (
-              <a class="guide-pager__link" href={prevGuide.href}>
+              <a class="guide-pager__link" href={sitePath(prevGuide.href)}>
                 <span class="guide-pager__dir">Previous guide</span>
                 <span class="guide-pager__title">{prevGuide.navTitle}</span>
               </a>
@@ -96,7 +97,7 @@ const tocHeadings = headings.filter((h) => h.depth === 2);
           }
           {
             nextGuide && (
-              <a class="guide-pager__link" href={nextGuide.href}>
+              <a class="guide-pager__link" href={sitePath(nextGuide.href)}>
                 <span class="guide-pager__dir">Next guide</span>
                 <span class="guide-pager__title">{nextGuide.navTitle}</span>
               </a>
