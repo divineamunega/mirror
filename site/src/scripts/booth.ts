@@ -5,6 +5,7 @@
  */
 
 import type { BookText } from "../lib/bible";
+import { sitePath } from "../lib/paths";
 import { startFloor } from "./floor";
 import { BOOKS, parseReference, type Reference } from "./reference";
 import {
@@ -12,7 +13,9 @@ import {
   emptySlide,
   LOOKS,
   slideElement,
+  titleFont,
   TITLE_LOOK,
+  verseFont,
   verseSlide,
   type Slide,
 } from "./slide";
@@ -40,7 +43,7 @@ const one = <T extends HTMLElement>(selector: string) =>
 const books = new Map<string, Promise<BookText>>();
 
 function loadBook(version: string, book: number): Promise<BookText> {
-  const url = `/bible/${version.toLowerCase()}/${book}.json`;
+  const url = sitePath(`/bible/${version.toLowerCase()}/${book}.json`);
   let text = books.get(url);
   if (!text) {
     text = fetch(url).then((answer) => {
@@ -442,8 +445,8 @@ async function start() {
   listen();
   // Slides are measured, so the fonts have to be here first.
   await Promise.allSettled([
-    document.fonts.load('600 40px "Open Sans"'),
-    document.fonts.load('700 40px "Bricolage Grotesque"'),
+    document.fonts.load(`600 40px ${verseFont()}`),
+    document.fonts.load(`700 40px ${titleFont()}`),
   ]);
   if (hero && canvas && surface && words) {
     floor = startFloor(canvas, hero, surface, words, {

@@ -1,5 +1,6 @@
 ---
 import { GUIDES } from "../lib/guides";
+import { sitePath } from "../lib/paths";
 import { ALL_RELEASES_PAGE, REPO_URL } from "../lib/release";
 
 interface Props {
@@ -14,10 +15,10 @@ const { reflect = false } = Astro.props;
   {reflect && <p class="wordmark wordmark--reflection" aria-hidden="true">Mirror</p>}
   <div class="container site-footer__grid">
     <div class="site-footer__brand">
-      <a class="brand-link" href="/" aria-label="Mirror home">
+      <a class="brand-link" href={sitePath("/")} aria-label="Mirror home">
         <img
           class="brand-link__mark"
-          src="/icon.svg"
+          src={sitePath("/icon.svg")}
           width="24"
           height="24"
           alt=""
@@ -36,7 +37,7 @@ const { reflect = false } = Astro.props;
         {
           GUIDES.map((guide) => (
             <li>
-              <a href={guide.href}>{guide.navTitle}</a>
+              <a href={sitePath(guide.href)}>{guide.navTitle}</a>
             </li>
           ))
         }

@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import DownloadControl from "../components/DownloadControl.astro";
 import { ALL_RELEASES_PAGE, getLatestRelease, type PlatformId } from "../lib/release";
+import { sitePath } from "../lib/paths";
 import { LOOKS, TITLE_LOOK } from "../scripts/slide";
 import "../styles/home.css";
 
@@ -320,7 +321,7 @@ const installers: { id: PlatformId; name: string }[] = [
         {
           places.map((place) => (
             <li>
-              <a class="place" href={place.href}>
+              <a class="place" href={sitePath(place.href)}>
                 <h3>{place.name}</h3>
                 <p>{place.note}</p>
                 <span class="place__go">
@@ -390,8 +391,8 @@ const installers: { id: PlatformId; name: string }[] = [
     </div>
     <p class="wordmark" aria-hidden="true">Mirror</p>
   </section>
-</BaseLayout>
 
-<script>
-  import "../scripts/booth";
-</script>
+  <script>
+    import "../scripts/booth";
+  </script>
+</BaseLayout>

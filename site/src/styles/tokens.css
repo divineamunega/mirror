@@ -83,10 +83,8 @@
   --app-selected: #10364a;
   --app-tally: #ed463f;
 
-  /* Typography */
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Switzer", ui-sans-serif, system-ui, sans-serif;
-  --font-screen: "Open Sans", ui-sans-serif, system-ui, sans-serif;
+  /* Typography. astro.config.mjs defines --font-display, --font-body and
+     --font-screen. */
   --font-code: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --tracking-display: -0.028em;
   --display-weight: 700;
