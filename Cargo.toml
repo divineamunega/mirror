@@ -35,7 +35,7 @@ png = "0.18.1"
 proptest = "1.12.0"
 rand = { version = "0.10.5", default-features = false }
 rand_chacha = "0.10.0"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 # The software renderer is enough for the control window; OpenGL (femtovg)
